@@ -22,6 +22,9 @@ public final class BetterLitematicaClient implements ClientModInitializer {
     private static ModeWheelInput modeWheelInput;
     private static StatusHud statusHud;
     public static boolean constructionOwnsInput(){var c=activeController;return c!=null&&(c.printer().running()||c.bedrock().enabled()||NativeMiner.acting()||AccuratePlacement.activeAction());}
+    static void previewBadgePosition(IndependentUi ui,ProjectionController controller,dev.betterlitematica.core.UiViewport view){
+        statusHud.drawBadges(ui,controller,view,true);
+    }
     static boolean scrollNearby(double x,double y,double amount){return statusHud!=null&&statusHud.scroll(x,y,amount);}
     public static boolean wheelKey(long window,int key,int scan,int action){boolean consumed=modeWheelInput!=null&&modeWheelInput.key(window,key,scan,action);if(consumed&&interactions!=null)interactions.suspendInput();return consumed;}
     public static boolean wheelMouse(long window,int button,int action){return modeWheelInput!=null&&modeWheelInput.mouse(window,button,action);}

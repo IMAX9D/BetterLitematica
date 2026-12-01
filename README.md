@@ -9,3 +9,5 @@ Minecraft Fabric 投影模组，支持投影显示、编辑、校验和打印。
 共存时接管 Litematica 的投影渲染、输入和简易放置，litematica-printer 的打印及快捷键，以及 Tweakeroo 中与施工冲突的放置、自动点击和换物品功能。
 
 维护者 IMAX9D。Claude 和 GPT（Codex）参与开发。
+
+在「设置与快捷键 → 显示 → 图标位置」拖动 X / Y，可以预览并保存投影和打印状态图标的位置。

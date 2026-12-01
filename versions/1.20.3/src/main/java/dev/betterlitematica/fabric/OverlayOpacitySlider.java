@@ -7,28 +7,45 @@ import java.util.function.DoubleConsumer;
 
 final class OverlayOpacitySlider extends SliderWidget {
     private final DoubleConsumer changed;
+    private final String label;
+    private final double minimum;
+    private final boolean inline;
     private final UiMotion motion=new UiMotion();
+    private Runnable commit;
+    private boolean pendingCommit;
+    void onCommit(Runnable commit){this.commit=commit;}
+    void commitValue(){if(pendingCommit){pendingCommit=false;commit.run();}}
+    @Override public void setFocused(boolean focused){super.setFocused(focused);if(!focused)commitValue();}
+    @Override public boolean keyPressed(int key,int scan,int modifiers){boolean result=super.keyPressed(key,scan,modifiers);commitValue();return result;}
     private Runnable begin=()->{},end=()->{};
     void previewCallbacks(Runnable begin,Runnable end){this.begin=begin;this.end=end;}
     @Override public boolean mouseClicked(double x,double y,int button){
         boolean handled=super.mouseClicked(x,y,button);if(handled){motion.press();begin.run();}return handled;
     }
     @Override public boolean mouseReleased(double x,double y,int button){
-        try{return super.mouseReleased(x,y,button);}finally{if(button==0)end.run();}
+        try{return super.mouseReleased(x,y,button);}finally{if(button==0){end.run();commitValue();}}
     }
     OverlayOpacitySlider(int x,int width,float opacity,DoubleConsumer changed){
-        super(x,0,width,30,Text.empty(),Math.max(0,Math.min(1,(opacity-0.05)/0.95)));
+        this(x,width,30,"不透明度",0.05,false,opacity,changed);
+    }
+    OverlayOpacitySlider(int x,int width,int height,String label,double minimum,boolean inline,double initial,DoubleConsumer changed){
+        super(x,0,width,height,Text.empty(),Math.max(0,Math.min(1,(initial-minimum)/(1-minimum))));
+        this.minimum=minimum;
+        this.label=label;
+        this.inline=inline;
         this.changed=changed;updateMessage();
     }
-    float opacity(){return Math.round((0.05+value*0.95)*100)/100f;}
-    @Override protected void updateMessage(){setMessage(Text.literal("不透明度："+Math.round(opacity()*100)+"%"));}
-    @Override protected void applyValue(){if(changed!=null)changed.accept(opacity());}
+    float opacity(){return Math.round((minimum+value*(1-minimum))*100)/100f;}
+    @Override protected void updateMessage(){setMessage(Text.literal(label+"："+Math.round(opacity()*100)+"%"));}
+    @Override protected void applyValue(){if(changed!=null){changed.accept(opacity());pendingCommit=commit!=null;}}
     @Override public void renderWidget(DrawContext context,int mouseX,int mouseY,float delta){
         var ui=IndependentUi.INSTANCE;
+        if(!inline){
         String label=getMessage().getString();int split=label.indexOf('：');
         if(split>0){String name=label.substring(0,split),value=label.substring(split+1);ui.text(name,getX(),getY(),width*.6,UiTheme.SECONDARY);double vw=ui.measure(value)+1;ui.text(value,getX()+width-vw,getY(),vw,UiTheme.TEXT);}
         else ui.text(label,getX(),getY(),width,UiTheme.TEXT);
-        double x=getX()+5+(width-10)*value,y=getY()+23;
+        }
+        double x=getX()+5+(width-10)*value,y=getY()+(inline?getHeight()/2.0:getHeight()-7);
         double hover=motion.hover(isHovered()||isFocused()),radius=5+hover*.6-motion.pressed()*.6;
         ui.roundRect(getX()+5,y-1.5,getX()+width-5,y+1.5,1.5,UiTheme.TRACK);
         ui.roundRect(getX()+5,y-1.5,x,y+1.5,1.5,UiTheme.ACCENT);

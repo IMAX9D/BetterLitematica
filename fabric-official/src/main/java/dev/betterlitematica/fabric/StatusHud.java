@@ -1,4 +1,5 @@
 package dev.betterlitematica.fabric;
+
 import dev.betterlitematica.runtime.StatusBadgeArt;
 import dev.betterlitematica.runtime.UiGlyphArt;
 
@@ -26,6 +27,7 @@ final class StatusHud {
         selectedPage=Math.floorMod(selectedPage+(amount>0?-1:1),pageCount);return true;
     }
     static boolean missingStatus(PrinterReason status){return status.missing();}
+
     private void snapshot(ProjectionController controller){
         long now=System.nanoTime();var printer=controller.printer();
         boolean visible=printer.state()!=PrinterEngine.State.STOPPED&&controller.options().printer.hud;
@@ -49,23 +51,14 @@ final class StatusHud {
             case NONE,RUNNING,PAUSED,STOPPED,NO_WORK,LOADING,MISSING->"";
             default->!reason.isEmpty()?"":status.description();
         };
+
     }
+
     void draw(IndependentUi ui,ProjectionController controller,HudLayout layout,double toolTop){
         snapshot(controller);
         double x=layout.left(),y=layout.top(),line=Math.max(12,ui.lineHeight()),row=Math.max(18,line+2),maxWidth=layout.statusWidth();
 
-        boolean projectionBadge=controller.hasProjection();var currentState=controller.printer().state();
-        boolean printerBadge=controller.options().printer.hud&&(projectionBadge||currentState!=PrinterEngine.State.STOPPED);
-        if(motionEpoch!=controller.sessionEpoch()){
-            motionEpoch=controller.sessionEpoch();printerMotion=new UiMotion();nearbyMotion=new HudExpansion();selectedPage=0;
-        }
-        double expansion=printerMotion.hover(printerBadge&&(currentState==PrinterEngine.State.RUNNING||!blockedReason.isEmpty()));
-        if(projectionBadge||printerBadge){
-            double diameter=24,tx=x;ui.prepareStatusBadges(diameter);
-            if(projectionBadge){ui.statusBadge(controller.projectionRenderingEnabled()?StatusBadgeArt.Kind.EYE_OPEN:StatusBadgeArt.Kind.EYE_CLOSED,tx,y,diameter);tx+=diameter+HudLayout.GAP;}
-            if(printerBadge)drawPrinterBadge(ui,tx,y,diameter,expansion,currentState==PrinterEngine.State.PAUSED,badgeLabel,!blockedReason.isEmpty(),currentState==PrinterEngine.State.RUNNING?percent:-1);
-            y+=diameter+HudLayout.GAP;
-        }
+        y+=drawBadges(ui,controller,layout.viewport(),false);
         if(!detail.isEmpty()){
             double width=Math.min(maxWidth,Math.max(34,ui.measure(detail)+30)),height=12+row;
             String firstDetail=error?ui.fittingText(detail,Math.max(0,width-24)):detail;
@@ -78,10 +71,34 @@ final class StatusHud {
         }
         drawNearby(ui,nearby,layout,x,y,toolTop);
     }
+
+    double drawBadges(IndependentUi ui,ProjectionController controller,dev.betterlitematica.core.UiViewport view,boolean preview){
+        boolean projectionBadge=preview||controller.hasProjection();var currentState=controller.printer().state();
+        boolean printerBadge=preview||controller.options().printer.hud&&(projectionBadge||currentState!=PrinterEngine.State.STOPPED);
+        if(motionEpoch!=controller.sessionEpoch()){
+            motionEpoch=controller.sessionEpoch();printerMotion=new UiMotion();nearbyMotion=new HudExpansion();selectedPage=0;
+        }
+        double expansion=printerMotion.hover(printerBadge&&(currentState==PrinterEngine.State.RUNNING||!blockedReason.isEmpty()));
+        if(projectionBadge||printerBadge){
+            double diameter=24;
+
+            var display=controller.options().display;
+            double width=(projectionBadge?diameter:0)+(projectionBadge&&printerBadge?HudLayout.GAP:0)
+                +(printerBadge?diameter+(ui.measure(badgeLabel)+10)*UiMotion.clamp(expansion):0);
+            double tx=view.localPixelX(Math.max(0,Math.min(view.pixelWidth()-width*view.scale(),view.pixelWidth()*(display.badgeXPercent/100.0))));
+            double badgeY=view.localPixelY(Math.max(0,Math.min(view.pixelHeight()-diameter*view.scale(),view.pixelHeight()*(display.badgeYPercent/100.0))));
+            ui.prepareStatusBadges(diameter);
+            if(projectionBadge){ui.statusBadge(controller.projectionRenderingEnabled()?StatusBadgeArt.Kind.EYE_OPEN:StatusBadgeArt.Kind.EYE_CLOSED,tx,badgeY,diameter);tx+=diameter+HudLayout.GAP;}
+            if(printerBadge)drawPrinterBadge(ui,tx,badgeY,diameter,expansion,currentState==PrinterEngine.State.PAUSED,badgeLabel,!blockedReason.isEmpty(),currentState==PrinterEngine.State.RUNNING?percent:-1);
+            return diameter+HudLayout.GAP;
+        }
+        return 0;
+    }
     static String reason(PrinterReason status,boolean missing){
         if(missing&&status.id()==PrinterReason.Id.NO_WORK)return PrinterReason.Id.MISSING.shortLabel();
         return status.shortLabel();
     }
+
     private void drawNearby(IndependentUi ui,NearbyBuildHud.Snapshot snapshot,HudLayout layout,double x,double y,double toolTop){
         viewport=layout.viewport();
         var entries=displayEntries;
@@ -128,6 +145,7 @@ final class StatusHud {
             String count=HudNumbers.compact(entry.count());ui.text(count,cx+(cellWidth-2-ui.measure(count))/2,cy+23,cellWidth-4,absent?UiTheme.ERROR:UiTheme.TEXT);
         }
         double footY=y+header+missingHeight+rows*rowHeight;
+
         if(pages>1){ui.text((page+1)+" / "+pages+" · "+entries.size()+" 类",x+7,footY,width-14,UiTheme.SECONDARY);}
         ui.unclip();
     }

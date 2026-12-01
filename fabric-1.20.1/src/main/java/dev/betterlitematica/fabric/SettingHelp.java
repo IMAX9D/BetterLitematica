@@ -88,6 +88,8 @@ final class SettingHelp {
         put(SettingId.DISPLAY_RENDER_BUDGET,"投影显存","投影可占用的显存上限；用满时保留离你最近的部分，转身不会重新加载。自动按显卡估算，不限可能耗尽显存。");
         put(SettingId.DISPLAY_BUILD_BUDGET,"加载预算","每帧用于把新投影送入显卡的最长时间；越高加载越快，加载期间帧率可能下降，加载完成后不占用。");
         put(SettingId.DISPLAY_PROJECTION,"投影方块","显示或隐藏投影的方块模型。");
+        put(SettingId.DISPLAY_BADGE_X,"徽章水平位置","左右移动投影与打印机徽章。");
+        put(SettingId.DISPLAY_BADGE_Y,"徽章垂直位置","上下移动投影与打印机徽章。");
         put(SettingId.DISPLAY_LAYERS,"分层","选择投影显示与施工的层范围。");
         put(SettingId.DISPLAY_PLACEMENT_BOUNDS,"摆放边框","显示各投影摆放的外边界。");
         put(SettingId.DISPLAY_REGION_BOUNDS,"子区域边框","显示投影内部子区域的边界。");
