@@ -78,3 +78,5 @@ Forge 成品位于 `fabric-1.20.1/build/forge/libs/`，详见[构建说明](docs
 Fabric 在 Linux 或 macOS 可运行 `bash scripts/build.sh :fabric-1.20.1:build`。客户端在 `fabric-1.20.1/build/libs/`，可选协作服务端在 `fabric-1.20.1/build/server/`。批量构建与适配说明见[项目结构](docs/PROJECT_MAP.md)。
 
 维护者 IMAX9D。Claude 和 GPT（Codex）参与开发。
+
+在「设置与快捷键 → 显示 → 图标位置」拖动 X / Y，可以预览并保存投影和打印状态图标的位置。

@@ -1,9 +1,8 @@
 package dev.betterlitematica.fabric;
 
-import java.util.function.DoubleConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
+import java.util.function.DoubleConsumer;
 
 final class OverlayOpacitySlider extends UiSlider {
     private final DoubleConsumer changed;
