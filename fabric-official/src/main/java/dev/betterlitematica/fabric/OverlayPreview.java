@@ -31,6 +31,7 @@ final class OverlayPreview extends UiWidget implements AutoCloseable {
 
         close();side=capacity;nativeTexture=next;texture=id;
     }
+    int sourceSize(){return side;}
     boolean ready(){return texture!=null;}
     private static int nativeColor(int argb){return (argb&0xff00ff00)|((argb&255)<<16)|((argb>>>16)&255);}
     void region(int x,int y,int size,int[] pixels){

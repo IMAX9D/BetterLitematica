@@ -63,6 +63,9 @@ final class BuildingInteractions {
         case "selectionFirst"->controller.selectionCorner(true);case "selectionSecond"->controller.selectionCorner(false);case "selectionOrigin"->controller.selectionOrigin();
         case "selectionRemove"->controller.tool().removeSelection();case "selectionMode"->controller.selectionMode();case "selectionAdd"->{var names=controller.selection().boxes().stream().map(SelectionBox::name).toList();int next=1;while(names.contains("区域 "+next))next++;controller.selectionAdd("区域 "+next);}
         case "placementHere"->controller.here();case "rotate"->controller.rotateNext();case "reload"->controller.reload();
+        case "constructionPlan"->ClientUi.setScreen(client,new ConstructionScreen(ClientUi.screen(client),controller));
+        case "nextTarget"->{if(controller.plan().guiding() || controller.plan().locating())controller.plan().skip();}
+        case "endGuide"->{var plan=controller.plan();if(plan.locating())plan.stopLocating();else if(plan.guiding())plan.guide(false,null);}
         case "printer"->ClientUi.setScreen(client,new PrinterScreen(ClientUi.screen(client),controller));
         case "printerWork"->controller.printer().toggle();case "printerStop"->controller.printer().stop();
         case "printerMode"->controller.printer().cycle();

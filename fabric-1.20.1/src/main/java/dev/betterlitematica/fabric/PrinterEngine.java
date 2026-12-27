@@ -1,6 +1,7 @@
 package dev.betterlitematica.fabric;
 
 import dev.betterlitematica.core.*;
+import dev.betterlitematica.construction.WorkOrder;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.block.*;
@@ -18,7 +19,7 @@ final class PrinterEngine implements AutoCloseable {
     private final PrinterContainers containers;
     private final PrinterSigns signs;
     private final NearbyBuildHud nearby;
-    private final PrinterQueue queue=new PrinterQueue(4096);
+    private final WorkOrder queue=new WorkOrder(4096);
     private final PrinterDiscovery.Buffer discovery=new PrinterDiscovery.Buffer();
     private final PrinterMaterialBatch materialBatch=new PrinterMaterialBatch();
     boolean materialBatchEnabled(){return PrinterMaterialBatch.enabled(settings());}
@@ -54,7 +55,7 @@ final class PrinterEngine implements AutoCloseable {
     private BlockState fillState;
     private long operations;private PrinterReason status=PrinterReason.STOPPED;
     private PrinterQueue.Job deferredJob;private PrinterReason deferredReason=PrinterReason.NONE;private int deferredUntil;private boolean deferredMissing;
-    PrinterEngine(MinecraftClient client,ProjectionController controller){this.client=client;this.controller=controller;nearby=new NearbyBuildHud(client,controller);containers=new PrinterContainers(client,controller);signs=new PrinterSigns(client,controller);actions=new PrinterActions(client,controller.inventoryTransfers(),()->controller.options().accurate,this::externalAllowed,containers,signs,controller);readyMaterial=actions::materialAvailable;BackgroundPrinting.bind(this::running);}
+    PrinterEngine(MinecraftClient client,ProjectionController controller){this.client=client;this.controller=controller;nearby=new NearbyBuildHud(client,controller);containers=new PrinterContainers(client,controller);signs=new PrinterSigns(client,controller);actions=new PrinterActions(client,controller.inventoryTransfers(),()->controller.options().accurate,this::externalAllowed,containers,signs,controller);readyMaterial=actions::materialAvailable;controller.inventoryTransfers().printerDemand(queue::needs);BackgroundPrinting.bind(this::running);}
     private boolean externalAllowed(){return running()&&client.world!=null&&client.player!=null&&!client.player.isDead()&&!controller.worldWriteBusy()&&Objects.equals(context,current());}
     State state(){return state;}boolean acting(){return actions.acting()||containers.acting();}boolean running(){return state==State.RUNNING;}
     boolean ownsBreaking(){return running()&&actions.breaking();}
@@ -72,7 +73,9 @@ final class PrinterEngine implements AutoCloseable {
     private boolean selectionWork(PrinterSettings s){return selectionWork(s,!controller.selection().boxes().isEmpty());}
     static boolean selectionWork(PrinterSettings s,boolean selected){return selected&&(s.bedrock&&s.bedrockScope!=PrinterSettings.Scope.PROJECTION||s.fill&&s.fillScope!=PrinterSettings.Scope.PROJECTION||s.fluid&&s.fluidScope!=PrinterSettings.Scope.PROJECTION); }
     boolean hasWorkArea(PrinterSettings s){return !controller.printerPlacements().isEmpty()||selectionWork(s);}
+    void planChanged(){pause("施工范围已变化");clearWork();nearby.clear();context=null;}
     void start(){
+        controller.plan().validatePrinter(settings());
         if(controller.editor().active()||controller.editor().busy())throw new IllegalStateException("请先暂停投影编辑");
         if(client.world==null||client.player==null||client.interactionManager==null)throw new IllegalStateException("请先进入世界");
         if(client.player.isSpectator())throw new IllegalStateException("旁观模式不能施工");
@@ -89,7 +92,7 @@ final class PrinterEngine implements AutoCloseable {
     }
     void pause(String description){pause(PrinterReason.of(PrinterReason.Id.PAUSED,description==null?"已暂停":description));}
     private void pause(RuntimeException failure){pause(PrinterReason.failure(failure));}
-    void pause(PrinterReason reason){containers.pause();if(state==State.RUNNING){state=State.PAUSED;status=reason;actions.diagnostics.reset();actions.reset();if(!actions.cleanupError().isEmpty())status=PrinterReason.of(PrinterReason.Id.ERROR,actions.cleanupError());waiting=null;}}
+    void pause(PrinterReason reason){endExchange();containers.pause();if(state==State.RUNNING){controller.plan().crew().work.clear();state=State.PAUSED;status=reason;actions.diagnostics.reset();actions.reset();if(!actions.cleanupError().isEmpty())status=PrinterReason.of(PrinterReason.Id.ERROR,actions.cleanupError());waiting=null;}}
     void sourceChanged(){pause("投影编辑");clearWork();context=null;nearby.clear();}
     void stop(){actions.interactions.clear();state=State.STOPPED;startupBurst=false;status=PrinterReason.of(PrinterReason.Id.STOPPED,"已停止");clearWork();if(!actions.cleanupError().isEmpty())status=PrinterReason.of(PrinterReason.Id.ERROR,actions.cleanupError());highlights.clear();context=null;}
     static BlockState checkedFill(PrinterSettings settings){var resolver=new StateResolver1201(List.of(BlockStateSpec.parse(settings.fillState)),new PlacementTransform(Vec3i.ZERO,0,false,false));if(resolver.unresolved(0))throw new IllegalArgumentException("填充方块或状态不存在");var state=resolver.resolve(0);if((settings.fill||settings.fluid)&&(state.isAir()||!(state.getBlock().asItem() instanceof net.minecraft.item.BlockItem)))throw new IllegalArgumentException("请选择可放置的填充方块");return state;}
@@ -122,7 +125,7 @@ final class PrinterEngine implements AutoCloseable {
     void manualSignInteraction(BlockPos pos){if(!acting())signs.manual(pos);}
     Collection<ActionHighlights.Mark> actionMarks(long now){return highlights.live(now);}
     void render(net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext context){if(settings().highlights)ProjectionOverlays.actions(client,context,highlights.live(System.nanoTime()),settings());}
-    private void clearWork(){materialBatch.reset();retryWindow.clear();deferredJob=null;deferredReason=PrinterReason.NONE;containers.clear();generation++;for(var future:searches)future.cancel(true);searches.clear();if(workers!=null)workers.getQueue().clear();queue.clear();pacing.reset();completedRounds=0;sampler=null;missing.clear();scan=null;center=null;waiting=null;actions.diagnostics.reset();roundCompared=roundMatched=roundUnknown=lastCompared=lastMatched=lastUnknown=0;actions.reset();}
+    private void clearWork(){controller.plan().crew().work.clear();endExchange();materialBatch.reset();retryWindow.clear();deferredJob=null;deferredReason=PrinterReason.NONE;containers.clear();generation++;for(var future:searches)future.cancel(true);searches.clear();if(workers!=null)workers.getQueue().clear();queue.clear();pacing.reset();completedRounds=0;sampler=null;missing.clear();scan=null;center=null;waiting=null;actions.diagnostics.reset();roundCompared=roundMatched=roundUnknown=lastCompared=lastMatched=lastUnknown=0;actions.reset();}
     private void pool(){int count=settings().threads;if(workers!=null&&count==workerCount)return;if(workers!=null)workers.shutdownNow();workerCount=count;workers=new ThreadPoolExecutor(count,count,0,TimeUnit.MILLISECONDS,new ArrayBlockingQueue<>(count),r->{Thread t=new Thread(r,"betterlitematica-printer-search");t.setDaemon(true);return t;});}
     void tickHud(){nearby.tick();refreshMissing();}
     void tick(){
@@ -150,6 +153,11 @@ final class PrinterEngine implements AutoCloseable {
             startupBurst=false;
             var budget=new PrinterWorkBudget(System.nanoTime(),budgetMillis);actions.prepare(ticks);pool();sampler=controller.printerSampler();
             updateCenter();collect();
+            var crew=controller.plan().crew();
+            if(crew.automatic())crew.work.drain(job->{
+                if(job.generation()==generation && !pacing.cooling(job.position(),ticks))
+                    queue.offer(job,actions.material(job,settings()),ConstructionRules.phase(job,settings()));
+            });
             while(budget.hasTime(System.nanoTime())&&pacing.canRun(false)){
                 if(waiting==null&&queue.size()==0&&!actions.hasIceWork()){collect();if(queue.size()==0&&!snapshot(budget,true))break;}
                 if(consume(budget))break;
@@ -172,13 +180,14 @@ final class PrinterEngine implements AutoCloseable {
     private void accept(PrinterDiscovery.Result result){
         if(result.generation()!=generation)return;
         roundCompared+=result.compared();roundMatched+=result.matched();roundUnknown+=result.unknown();actions.diagnostics.discovered+=result.jobs().size();actions.diagnostics.unknown+=result.unknown();
-        var s=settings();for(var job:result.jobs())if(!pacing.cooling(job.position(),ticks)&&withinRange(BlockPos.fromLong(job.position()),s))queue.offer(job,actions.material(job,s));
+        var s=settings();for(var job:result.jobs())if((waiting==null||job.position()!=waiting.position())&&!pacing.cooling(job.position(),ticks)&&withinRange(BlockPos.fromLong(job.position()),s)
+            &&(!controller.plan().crew().automatic()||controller.plan().crew().work.offer(job,actions.materialAvailable(actions.material(job,s)))))queue.offer(job,actions.material(job,s),ConstructionRules.phase(job,s));
     }
     private void finishRound(){
         if(scan!=null&&scan.completedRounds()!=completedRounds&&searches.isEmpty()){lastCompared=roundCompared;lastMatched=roundMatched;lastUnknown=roundUnknown;roundCompared=roundMatched=roundUnknown=0;completedRounds=scan.completedRounds();}
     }
     private boolean scope(Vec3i pos,PrinterSettings.Scope scope,boolean inProjection){
-        if(!controller.layerRange().contains(pos))return false;
+        if(!controller.layerRange().contains(pos)||!controller.plan().permits(pos))return false;
         if(scope==PrinterSettings.Scope.PROJECTION)return inProjection;
         boolean inSelection=false;for(var box:controller.selection().boxes()){var a=box.first();var b=box.second();if(pos.x()>=Math.min(a.x(),b.x())&&pos.x()<=Math.max(a.x(),b.x())&&pos.y()>=Math.min(a.y(),b.y())&&pos.y()<=Math.max(a.y(),b.y())&&pos.z()>=Math.min(a.z(),b.z())&&pos.z()<=Math.max(a.z(),b.z())){inSelection=true;break;}}
         return inSelection&&(scope!=PrinterSettings.Scope.BELOW||pos.y()<client.player.getY())&&(scope!=PrinterSettings.Scope.ABOVE||pos.y()>client.player.getY());
@@ -187,6 +196,11 @@ final class PrinterEngine implements AutoCloseable {
     private void prefetchWhileWaiting(){
         if(!running()||client.player.isSpectator()||client.player.isDead()||controller.worldWriteBusy()||queue.size()>=512)return;
         var budget=new PrinterWorkBudget(System.nanoTime(),2);pool();sampler=controller.printerSampler();updateCenter();collect();
+            var crew=controller.plan().crew();
+            if(crew.automatic())crew.work.drain(job->{
+                if(job.generation()==generation && !pacing.cooling(job.position(),ticks))
+                    queue.offer(job,actions.material(job,settings()),ConstructionRules.phase(job,settings()));
+            });
         while(queue.size()<512&&budget.hasTime(System.nanoTime())&&snapshot(budget,true)){}
     }
     private Vec3i eyeCenter(){var eye=client.player.getEyePos();return new Vec3i((int)Math.round(eye.x),(int)Math.round(eye.y),(int)Math.round(eye.z));}
@@ -296,8 +310,9 @@ final class PrinterEngine implements AutoCloseable {
         return true;
     }
     private boolean valid(PrinterQueue.Job job){
+        if(controller.plan().crew().automatic()&&!controller.plan().crew().work.owns(job.position()))return false;
         if(job.generation()!=generation||actions.interactions.blocked(Block.getStateFromRawId(job.expected()).getBlock().asItem()))return false;var pos=BlockPos.fromLong(job.position());var at=new Vec3i(pos.getX(),pos.getY(),pos.getZ());
-        var s=settings();if(!withinRange(pos,s))return false;
+        var s=settings();if(!withinRange(pos,s)||!controller.plan().permits(at))return false;
         if(!WorldChunks.loaded(client.world,pos)||client.world.isOutOfHeightLimit(pos)||!client.world.getWorldBorder().contains(pos))return false;
         if(Block.getRawIdFromState(client.world.getBlockState(pos))!=job.observed()&&!actions.owns(job))return false;
         if(actions.ownsIce(job))return true;
@@ -322,28 +337,218 @@ final class PrinterEngine implements AutoCloseable {
     private void deferred(PrinterQueue.Job job,PrinterReason reason,boolean material){status=reason;deferredJob=job;deferredReason=reason;deferredMissing=material;deferredUntil=ticks+20;}
     private PrinterReason idleReason(PrinterSettings settings){
         if(!PrinterReach.intersectsBuildHeight(client.player.getEyePos(),range(settings),settings.shape,client.world.getBottomY(),client.world.getTopY()))return PrinterReason.of(PrinterReason.Id.BUILD_HEIGHT,"超出建造高度");
+        if(controller.plan().restricted()&&!controller.plan().permits(eyeCenter())&&lastCompared==0)return PrinterReason.of(PrinterReason.Id.OUT_OF_REACH,"请前往分工区域");
         if(lastUnknown>0)return PrinterReason.of(PrinterReason.Id.LOADING,"等待加载");
 
         if(progressPercent()!=100&&deferredJob!=null&&ticks<=deferredUntil&&(!deferredMissing||!missing.isEmpty())&&valid(deferredJob))return deferredReason;
         deferredJob=null;deferredReason=PrinterReason.NONE;
+        if(missing.isEmpty()&&controller.plan().crew().automatic()&&controller.plan().crew().work.waiting())return PrinterReason.of(PrinterReason.Id.NO_WORK,"等待合作分工");
         return missing.isEmpty()?PrinterReason.of(PrinterReason.Id.NO_WORK,"等待可施工位置"):PrinterReason.of(PrinterReason.Id.MISSING,"等待材料");
+    }
+    boolean sameTarget(BlockPos p,BlockState wanted){
+        if(sampler==null||!WorldChunks.loaded(client.world,p)||client.world.isOutOfHeightLimit(p)
+            ||!client.world.getWorldBorder().contains(p)||!withinRange(p,settings()))return false;
+        var at=new Vec3i(p.getX(),p.getY(),p.getZ());
+        if(!controller.plan().permits(at)||!scope(at,settings().printScope,true))return false;
+        var sample=sampler.apply(at);
+        return sample!=null&&sample.inside()&&wanted.equals(sample.state());
+    }
+
+    private record ReadyJob(PrinterQueue.Job job,int slot) {}
+
+    private boolean ordinaryPlacement(PrinterQueue.Job job,PrinterSettings s) {
+        if(job.kind()!=PrinterQueue.Kind.PLACE||actions.inProgress(job))return false;
+        var state=Block.getStateFromRawId(job.expected());
+        var block=state.getBlock();
+        return block.asItem() instanceof net.minecraft.item.BlockItem
+            &&!state.hasBlockEntity()&&!state.isOf(Blocks.LIGHT)&&!state.isOf(Blocks.FARMLAND)
+            &&!(block instanceof FlowerPotBlock)&&!(block instanceof AbstractSignBlock)
+            &&!state.contains(net.minecraft.state.property.Properties.DOUBLE_BLOCK_HALF)
+            &&!state.contains(net.minecraft.state.property.Properties.BED_PART)
+            &&!PrinterRules.forbiddenPrint(state)&&actions.material(job,s)==Registries.ITEM.getRawId(block.asItem());
+    }
+
+    // A transfer does not own the rest of the hotbar. A partially used stack should finish
+    // before switching back, bounded by the work that was queued when that group began.
+    private int carrySlot=-1,carryCount,carryUntil;
+    private Item carryItem;
+    private boolean exchangeWait;
+    private int checkAhead=-1;
+    private void endExchange(){
+        exchangeWait=false;carrySlot=-1;carryItem=null;carryCount=0;
+    }
+    private void usedDuringWait(ReadyJob ready){
+        var item=Block.getStateFromRawId(ready.job().expected()).getBlock().asItem();
+        if(carrySlot!=ready.slot()||item!=carryItem){
+            carrySlot=ready.slot();carryItem=item;
+            carryCount=queue.snapshot(Registries.ITEM.getRawId(item),63).size();
+            carryUntil=ticks+8;
+        }else if(carryCount>0)carryCount--;
+    }
+    private ReadyJob nextConfirmedJob(PrinterSettings s,InventoryTransfers transfers) {
+        if(waiting==null||actions.interactions.waiting()||actions.breaking()||actions.hasIceWork()||queue.size()==0)return null;
+        var phase=ConstructionRules.phase(waiting,s);
+        int held=client.player.getInventory().selectedSlot;
+        if(!transfers.inFlight()){
+            if(held!=carrySlot||carryCount==0||ticks>carryUntil||carryItem!=transfers.confirmedHand(held,ticks))return null;
+            return readyCandidate(s,phase,held,carryItem);
+        }
+        if(!transfers.canOverlap(ticks))return null;
+        for(int n=0;n<9;n++){
+            int slot=(held+n)%9;
+            var item=transfers.readyItem(slot,ticks);
+            if(item==null)continue;
+            var job=readyCandidate(s,phase,slot,item);
+            if(job!=null)return job;
+        }
+        return null;
+    }
+    private ReadyJob readyCandidate(PrinterSettings s,WorkOrder.Phase phase,int index,Item item){
+        int key=Registries.ITEM.getRawId(item);
+        if(materialBatchEnabled()&&key!=materialBatch.material())return null;
+        var candidate=queue.pollExact(phase,key,j->j.position()!=waiting.position()
+            &&ordinaryPlacement(j,s)&&Block.getStateFromRawId(j.expected()).getBlock().asItem()==item);
+        return candidate==null?null:new ReadyJob(candidate,index);
+    }
+
+    // Pull a real queue entry forward only if the current stack can keep working and a
+    // different hotbar slot is idle. The normal reach, support, area and packet checks
+    // still run before this entry can start an exchange.
+    private PrinterQueue.Job lookAhead(PrinterSettings s,InventoryTransfers transfers,int held){
+        if(client.getServer()!=null||checkAhead==ticks||materialBatchEnabled()||queue.size()<2
+            ||transfers.inFlight()||actions.breaking()||actions.hasIceWork()||actions.interactions.waiting())return null;
+        checkAhead=ticks;
+        var inv=client.player.getInventory();
+        if(transfers.confirmedHand(inv.selectedSlot,ticks)==null)return null;
+        var phase=WorkOrder.Phase.FOUNDATION;
+        var current=queue.head(phase,held);
+        if(current==null||!ordinaryPlacement(current,s)||!valid(current)||transfers.spareSlot(1<<inv.selectedSlot)<0)return null;
+        for(int i=9;i<36;i++){
+            var stack=inv.getStack(i);
+            if(stack.isEmpty()||stack.hasNbt()||!(stack.getItem() instanceof net.minecraft.item.BlockItem)
+                ||!transfers.usableForPrinter(stack))continue;
+            int key=PrinterActions.heldMaterial(stack);
+            var next=queue.head(phase,key);
+            if(next==null||key==held||!ordinaryPlacement(next,s)||pacing.cooling(next.position()))continue;
+            boolean loaded=false;
+            for(int k=0;k<9;k++)if(inv.getStack(k).isOf(stack.getItem())){loaded=true;break;}
+            if(!loaded)return queue.pollExact(phase,key,j->true);
+        }
+        return null;
+    }
+
+
+    private PrinterActions.Outcome executeReady(ReadyJob ready,PrinterSettings s,InventoryTransfers transfers) {
+        transfers.beginReadyUse(ready.slot());
+        try{return actions.execute(ready.job(),s,ticks);}
+        finally{transfers.endReadyUse(actions.dispatched());}
+    }
+
+
+    private PrinterQueue.Job reserveStack(PrinterQueue.Job last,PrinterSettings s,InventoryTransfers transfers){
+        if(client.getServer()!=null||client.player.isCreative()||!materialBatchEnabled()||transfers.inFlight()
+            ||last.kind()!=PrinterQueue.Kind.PLACE||actions.interactions.waiting())return null;
+        int remaining=transfers.unitsInHand(ticks);
+        int threshold=s.perTick==0?32:Math.max(8,Math.min(32,s.perTick*6));
+        if(remaining<1||remaining>threshold||queue.size()<=remaining||!ordinaryPlacement(last,s))return null;
+        int key=materialBatch.material();
+        var phase=ConstructionRules.phase(last,s);
+        var next=queue.head(phase,key);
+        if(next==null||!ordinaryPlacement(next,s)||!valid(next)||queue.snapshot(key,remaining+1).size()<=remaining)return null;
+        if(!transfers.prepareSameMaterial(Registries.ITEM.get(key),ticks))return null;
+        return queue.pollExact(phase,key,j->true);
+    }
+    private void fillUnusedSlot(PrinterSettings s,InventoryTransfers transfers){
+        if(s.interval!=0||s.perTick!=0||s.cooldown!=0||materialBatchEnabled()||queue.size()==0)return;
+        if(!Block.getStateFromRawId(waiting.expected()).getProperties().isEmpty())return;
+        var phase=ConstructionRules.phase(waiting,s);
+        transfers.prepareIndependent(ticks,key->{
+            var next=queue.head(phase,key);
+            if(next==null||!ordinaryPlacement(next,s)||pacing.cooling(next.position())||!valid(next))return false;
+            var state=Block.getStateFromRawId(next.expected());
+            var pos=BlockPos.fromLong(next.position());
+            return state.getProperties().isEmpty()&&state.isFullCube(client.world,pos)
+                &&(!s.smartOrder||ConstructionRules.supported(client.world,pos,state,s));
+        });
     }
     private boolean consume(PrinterWorkBudget budget){
         if(!pacing.canRun(false))return true;var s=settings();
+        var transfers=controller.inventoryTransfers();
+        boolean overlap=exchangeWait&&waiting!=null;
+        if(overlap){
+            var failure=transfers.settle(ticks);
+            if(failure!=null)throw new IllegalStateException(failure);
+        }
         while(pacing.canRun(false)&&budget.attempt(System.nanoTime())){
             if(waiting!=null&&actions.ownsIce(waiting))waiting=null;
-            boolean resuming=waiting!=null;int held=PrinterActions.heldMaterial(client.player.getMainHandStack());var owned=actions.nextIceJob(ticks);var job=resuming?waiting:owned!=null?owned:queue.pollBatch(held,readyMaterial);waiting=null;
+            ReadyJob ready=overlap?nextConfirmedJob(s,transfers):null;
+            if(overlap&&ready==null){
+                if(transfers.canOverlap(ticks)){status=PrinterReason.of(PrinterReason.Id.EQUIPPING,"等待换手");break;}
+                overlap=false;
+            }
+            boolean resuming=!overlap&&waiting!=null;
+            int held=PrinterActions.heldMaterial(client.player.getMainHandStack());
+            var owned=overlap?null:actions.nextIceJob(ticks);
+            var job=overlap?ready.job():resuming?waiting:owned!=null?owned:lookAhead(s,transfers,held);
+            if(job==null)job=queue.pollBatch(held,readyMaterial);
+            boolean received=resuming&&exchangeWait;
+            if(!overlap){waiting=null;endExchange();}
             if(job==null){status=idleReason(s);return false;}
             actions.diagnostics.attempts++;
             if(!valid(job)){actions.diagnostics.stale++;if(actions.ownsIce(job))actions.cancelIce(job);else if(resuming)actions.reset();continue;}
             if(!actions.inProgress(job)&&pacing.cooling(job.position()))continue;
+            if(job.kind()==PrinterQueue.Kind.PLACE&&actions.interactions.pending(job.position())){
+                deferred(job,PrinterReason.of(PrinterReason.Id.CONFIRMING,"等待放置确认"),false);
+                continue;
+            }
+            if(controller.plan().restricted()){
+                var pos=BlockPos.fromLong(job.position());
+                var at=new Vec3i(pos.getX(),pos.getY(),pos.getZ());
+                var zones=controller.plan().survey().zones();
+                if(ConstructionRules.crosses(zones,at,Block.getStateFromRawId(job.expected()))
+                    || ConstructionRules.crosses(zones,at,Block.getStateFromRawId(job.observed()))){
+                    deferred(job,PrinterReason.of(PrinterReason.Id.UNSUPPORTED,"联动方块跨区"),false);
+                    pacing.defer(job.position(),20);continue;
+                }
+            }
+            if(s.smartOrder&&job.kind()==PrinterQueue.Kind.PLACE&&(!resuming||received)){
+                BlockState wanted=Block.getStateFromRawId(job.expected());
+                var pos=BlockPos.fromLong(job.position());
+                if(ConstructionRules.secondary(wanted)||!ConstructionRules.supported(client.world,pos,wanted,s)){
+                    deferred(job,PrinterReason.of(PrinterReason.Id.NO_SUPPORT,ConstructionRules.secondary(wanted)?"等待联动方块":"等待支撑"),false);
+                    pacing.defer(job.position(),4);continue;
+                }
+            }
             if(s.safeObserver&&Block.getStateFromRawId(job.expected()).isOf(Blocks.OBSERVER)&&!PrinterRules.observerReady(BlockPos.fromLong(job.position()),p->{var sample=sampler.apply(new Vec3i(p.getX(),p.getY(),p.getZ()));return sample==null?null:sample.inside()?sample.state():Blocks.AIR.getDefaultState();},p->WorldChunks.loaded(client.world,p)?client.world.getBlockState(p):null)){deferred(job,PrinterReason.of(PrinterReason.Id.OBSERVER,"等待侦测器前方完成"),false);pacing.defer(job.position(),1);continue;}
-            boolean breaking=actions.needsBreak(job);if(!pacing.canDispatch(job.position(),breaking)){if(resuming||actions.owns(job)){waiting=job;break;}queue.offer(job,actions.material(job,s));continue;}
-            var outcome=actions.execute(job,s,ticks);actions.diagnostics.outcome(outcome,actions.dispatched());
+            boolean breaking=actions.needsBreak(job);if(!pacing.canDispatch(job.position(),breaking)){if(resuming||actions.owns(job)){waiting=job;break;}queue.offer(job,actions.material(job,s),ConstructionRules.phase(job,s));continue;}
+            var outcome=overlap?executeReady(ready,s,transfers):actions.execute(job,s,ticks);
+            actions.diagnostics.outcome(outcome,actions.dispatched());
+            if(actions.dispatched()&&overlap)usedDuringWait(ready);
+            if(received&&outcome==PrinterActions.Outcome.SENT)queue.finishGroup(actions.material(job,s),ConstructionRules.phase(job,s));
             if(actions.dispatched()){if(materialBatchEnabled())materialBatch.dispatched(job,ticks,actions.material(job,s));pacing.dispatched(job.position(),actions.breakDispatched());if(outcome==PrinterActions.Outcome.SENT||outcome==PrinterActions.Outcome.WAIT)operations++;}
             if(s.highlights&&(actions.dispatched()||outcome==PrinterActions.Outcome.UNSUPPORTED)){var kind=outcome==PrinterActions.Outcome.UNSUPPORTED?ActionHighlights.Kind.FAILED:switch(job.kind()){case BREAK,BEDROCK->ActionHighlights.Kind.BREAK;case ADJUST->ActionHighlights.Kind.ADJUST;default->ActionHighlights.Kind.PLACE;};highlights.add(job.position(),kind,System.nanoTime(),HighlightFades.duration(kind,s.highlightMillis*1_000_000L));}
-            if(outcome==PrinterActions.Outcome.WAIT){waiting=job;status=actions.typedReason();break;}
-            if(outcome==PrinterActions.Outcome.SENT){retryWindow.forget(job.position());deferredJob=null;status=PrinterReason.RUNNING;}
+            if(outcome==PrinterActions.Outcome.WAIT){
+                status=actions.typedReason();
+                if(overlap){
+                    if(!actions.dispatched())queue.offer(job,actions.material(job,s),ConstructionRules.phase(job,s));
+                    break;
+                }
+                waiting=job;
+                if(!actions.dispatched()&&status.id()==PrinterReason.Id.EQUIPPING&&transfers.canOverlap(ticks)
+                    &&ordinaryPlacement(job,s)){
+                    exchangeWait=overlap=true;
+                    fillUnusedSlot(s,transfers);
+                    continue;
+                }
+                break;
+            }
+            if(outcome==PrinterActions.Outcome.SENT){
+                retryWindow.forget(job.position());deferredJob=null;status=PrinterReason.RUNNING;
+                if(!overlap&&actions.dispatched()&&materialBatchEnabled()){
+                    waiting=reserveStack(job,s,transfers);
+                    if(waiting!=null)exchangeWait=overlap=true;
+                }
+            }
             else if(outcome==PrinterActions.Outcome.MISSING){recordMissing(actions.missing());deferred(job,actions.typedReason(),true);if(resuming)actions.reset();pacing.defer(job.position(),20);}
             else if(outcome==PrinterActions.Outcome.UNSUPPORTED||outcome==PrinterActions.Outcome.RETRY){deferred(job,actions.typedReason(),false);if(resuming)actions.reset();int delay=outcome==PrinterActions.Outcome.RETRY?1:20;
                 var why=actions.typedReason().id();

@@ -8,6 +8,24 @@ import net.minecraft.nbt.Tag;
 final class MaterialStock {
     private final Minecraft client;
     private final Map<Item,Long> counts=new HashMap<>();
+    private final Map<Item,Integer> usable=new HashMap<>();
+    private long stockRevision;
+    private boolean creative;
+    long revision(){return stockRevision;}
+    private void availabilityChanged(){
+        // Only thresholds that affect a single placement can alter navigation.
+        boolean now=client.player.isCreative();
+        boolean changed=now!=creative || usable.size()!=counts.size();
+        creative=now;
+        if(!changed)for(var e:counts.entrySet()){
+            if(usable.getOrDefault(e.getKey(),-1)!=Math.min(8L,e.getValue())){changed=true;break;}
+        }
+        if(changed){
+            stockRevision++;
+            usable.clear();
+            counts.forEach((item,count)->usable.put(item,(int)Math.min(8L,count)));
+        }
+    }
     private Object world;private int nextTick;private long inventoryRevision;
     MaterialStock(Minecraft client){this.client=client;}
     long available(Item item){return client.player!=null&&client.player.isCreative()?Long.MAX_VALUE:counts.getOrDefault(item,0L);}
@@ -23,6 +41,6 @@ final class MaterialStock {
             if(!(stack.getItem() instanceof BlockItem b)||!(b.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock))continue;
             for(var inner:ItemDataBridge.contents(stack,27))if(!inner.isEmpty())counts.merge(inner.getItem(),(long)inner.getCount(),Long::sum);
         }
-
+        availabilityChanged();
     }
 }

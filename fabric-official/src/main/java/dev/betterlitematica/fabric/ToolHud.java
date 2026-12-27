@@ -55,7 +55,7 @@ final class ToolHud {
         double besideHotbar=hotbarSpace(client,layout);
         if(besideHotbar>=110)width=Math.min(width,besideHotbar);
         double x=layout.toolLeft(),y=top,line=ui.lineHeight(),rowY=y+25;
-        HudLayout.card(ui,x,y,width,height(ui));
+        layout.panel(ui,x,y,width,height(ui));
         if(data.area())HudIcons.selection(ui,x+7,y+7,11,previous.expand(),UiTheme.ACCENT);
         else HudIcons.tool(ui,x+7,y+7,11,UiTheme.ACCENT);
         String title=data.mode().label()+(data.badge().isEmpty()?"":" · "+data.badge());

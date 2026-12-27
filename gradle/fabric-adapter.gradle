@@ -14,7 +14,8 @@ tasks.withType(JavaCompile).configureEach { options.release = target.java as Int
 
 // Later files replace the same relative path. Shared policy stays outside the API-specific overlays.
 def baseline = rootProject.file(remapped ? 'fabric-1.20.1/src/main' : 'fabric-official/src/main')
-def roots = [baseline] + target.overlays.collect { rootProject.file("versions/$it/src/main") }
+def placementChecks = !target.minecraft.startsWith('1.18.')
+def roots = [rootProject.file('fabric-common/src/main'), baseline] + target.overlays.collect { rootProject.file("versions/$it/src/main") }
 def javaOutput = layout.buildDirectory.dir('generated/sources/adapter')
 def resourceOutput = layout.buildDirectory.dir('generated/resources/adapter')
 def prepareJava = tasks.register('prepareAdapterSources', Sync) {
@@ -27,6 +28,7 @@ def prepareJava = tasks.register('prepareAdapterSources', Sync) {
         'TerrainFrustumAccessor.java', 'TerrainChunkHandle.java'] as Set
     roots.each { root ->
         from(new File(root, 'java')) {
+            if (!placementChecks) exclude '**/PlacementCheckMixin.java'
             if (gpuTerrain && (root == baseline || !(root.parentFile.parentFile.name in ['1.21.5','1.21.6','1.21.7','1.21.8','1.21.9','1.21.10','1.21.11']))) {
                 exclude { item -> item.name.startsWith('Terrain') && !portableTerrain.contains(item.name) }
             }
@@ -37,6 +39,7 @@ def prepareJava = tasks.register('prepareAdapterSources', Sync) {
 def prepareResources = tasks.register('prepareAdapterResources', Sync) {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     roots.each { from new File(it, 'resources') }
+    if (!placementChecks) exclude 'betterlitematica.placement.mixins.json'
     into resourceOutput
     inputs.property('target', JsonOutput.toJson(target))
     inputs.property('modVersion', project.version.toString())
@@ -44,6 +47,7 @@ def prepareResources = tasks.register('prepareAdapterResources', Sync) {
         def file = new File(resourceOutput.get().asFile, 'fabric.mod.json')
         def metadata = new JsonSlurper().parse(file)
         metadata.version = project.version.toString()
+        if (placementChecks) metadata.mixins.add('betterlitematica.placement.mixins.json')
         metadata.description = 'Independent schematic projection, editing and construction tools.'
         metadata.depends.minecraft = target.minecraft
         metadata.depends.java = ">=${target.java}"
@@ -86,6 +90,42 @@ jar {
     from project(':runtime').sourceSets.main.output
 }
 
+// Dependency-free review checks. Use a separate source set so the usual Fabric
+// runtime and the release JAR never ship a test harness.
+if (target.minecraft == '1.20.1') {
+    sourceSets {
+        constructionChecks {
+            java.srcDir rootProject.file('versions/1.20.1/src/test/java')
+            compileClasspath += sourceSets.main.output + configurations.compileClasspath
+            runtimeClasspath += output + compileClasspath
+        }
+    }
+    def checks = tasks.register('constructionTest', JavaExec) {
+        group = 'verification'
+        dependsOn tasks.named('constructionChecksClasses')
+        classpath = sourceSets.constructionChecks.runtimeClasspath
+        mainClass = 'dev.betterlitematica.construction.ConstructionChecks'
+    }
+    tasks.named('check') { dependsOn checks }
+}
+// Optional dedicated server companion. Extract only the server-side team
+// classes from the remapped artifact, never client mixins or render code.
+def production = tasks.named(remapped?'remapJar':'jar')
+def companion = tasks.register('crewJar', Jar) {
+    dependsOn production
+    archiveBaseName = "betterlitematica-crew-server-${target.minecraft}"
+    destinationDirectory = layout.buildDirectory.dir('server')
+    from({ zipTree(production.get().archiveFile.get().asFile) }) {
+        include 'dev/betterlitematica/team/**', 'betterlitematica.placement.mixins.json'
+    }
+    from(rootProject.file('fabric-common/server')) {
+        expand(version: project.version.toString(),minecraft:target.minecraft,loader:target.loader,
+            javaVersion:target.java,apiId:target.fabricApiId ?: 'fabric-api',apiVersion:target.fabricApi,
+            checks:placementChecks?'"betterlitematica.placement.mixins.json"':'')
+    }
+}
+tasks.named('assemble') { dependsOn companion }
+
 // Failed builds retain usable artifacts. Only obsolete artifacts of this target are removed on success.
 tasks.named('build') {
     doLast {
@@ -97,4 +137,9 @@ tasks.named('build') {
                 !java.nio.file.Files.isSymbolicLink(candidate.toPath())) java.nio.file.Files.delete(candidate.toPath())
         }
     }
+}
+
+if (target.minecraft == '1.20.1' && (providers.gradleProperty('forgeHome').isPresent() ||
+        gradle.startParameter.taskNames.any { it.tokenize(':').last().startsWith('forge') })) {
+    apply from: rootProject.file('forge-1.20.1/forge.gradle')
 }

@@ -8,6 +8,8 @@ import net.minecraft.client.gui.screens.Screen;
 
 final class BlueprintBrowserScreen extends MenuScreen {
     private final boolean resourceOnly;
+    private final BrowserThumbnails thumbs;
+    private boolean gallery;
     private String directory="",query="",status="正在读取…",selectedPath="",selectedName="",previewPath="",displayedPath="";
     private CompletableFuture<SessionIo.Listing> pending;
     private CompletableFuture<FilePreviews.Preview> previewPending;
@@ -16,14 +18,14 @@ final class BlueprintBrowserScreen extends MenuScreen {
     private List<SessionIo.FileEntry> files=List.of();private EditBox search;private BrowserGrid grid;
     private BlueprintPreviewPanel preview;private Button load,manage;private boolean reloadOnInit;private long queryDue;
     BlueprintBrowserScreen(Screen p,ProjectionController c){this(p,c,false);}
-    BlueprintBrowserScreen(Screen p,ProjectionController c,boolean resourceOnly){super("加载投影","",p,c,true);this.resourceOnly=resourceOnly;read(false);}
+    BlueprintBrowserScreen(Screen p,ProjectionController c,boolean resourceOnly){super("加载投影","",p,c,true);this.resourceOnly=resourceOnly;thumbs=new BrowserThumbnails(c);read(false);}
     void openFolder(String path){directory=path;query="";read(false);}
     boolean inFolder(String source){return source.isEmpty()?!dev.betterlitematica.runtime.SchematicFolders.external(directory):directory.equals(source)||directory.startsWith(source+"/");}
     void fileCreated(String path){if(reloadOnInit)return;read(true);}
-    private void read(boolean preserve){cancelRead();if(!preserve){files=List.of();select(null);}status="正在读取…";pending=controller.files(directory,query);rows();}
+    private void read(boolean preserve){cancelRead();thumbs.close();if(!preserve){files=List.of();select(null);}status="正在读取…";pending=controller.files(directory,query);rows();}
     private void cancelRead(){if(pending!=null)pending.cancel(true);pending=null;queryDue=0;}
     private void cancelPreview(){if(previewPending!=null)previewPending.cancel(true);previewPending=null;previewPath="";displayedPath="";if(preview!=null)preview.close();}
-    private void searchChanged(String value){if(query.equals(value))return;query=value;cancelRead();select(null);files=List.of();status="正在读取…";queryDue=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(200);rows();}
+    private void searchChanged(String value){if(query.equals(value))return;query=value;cancelRead();thumbs.close();select(null);files=List.of();status="正在读取…";queryDue=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(200);rows();}
     private void select(SessionIo.FileEntry file){
         String next=file==null?"":file.path();if(next.equals(selectedPath))return;
         selectedPath=next;selectedName=file==null?"":file.name();
@@ -36,6 +38,7 @@ final class BlueprintBrowserScreen extends MenuScreen {
         if(preview==null||path.equals(displayedPath))return;
         cancelPreview();displayedPath=path;preview.selected(name);
         if(path.isEmpty())return;previewPath=path;
+        thumbs.interrupt();
         try{previewPending=controller.interactivePreview(path);}catch(RuntimeException e){preview.failed();}
     }
     private void click(SessionIo.FileEntry file){
@@ -64,6 +67,7 @@ final class BlueprintBrowserScreen extends MenuScreen {
         buttonAt("刷新",left+innerWidth-70,4,70,()->{cancelPreview();read(true);requestPreview();},!importingFile(),false);
         int gridWidth=(innerWidth-14)*38/100,bodyHeight=Math.max(30,bodyBottom-bodyTop-36);
         if(grid==null)grid=new BrowserGrid(left,gridWidth,bodyHeight,this::highlight,file->controller.action(()->click(file)));
+        grid.thumbnails(gallery?thumbs:null);
         grid.active=!importingFile();addBody(grid,36);
         if(preview==null){preview=new BlueprintPreviewPanel(controller,left+gridWidth+14,innerWidth-gridWidth-14,bodyHeight);preview.selected(selectedName);requestPreview();}
         preview.layout(left+gridWidth+14,innerWidth-gridWidth-14,bodyHeight);addBody(preview,36);
@@ -72,6 +76,10 @@ final class BlueprintBrowserScreen extends MenuScreen {
         manage=fixed("文件管理",0,80,()->ClientUi.setScreen(minecraft,new SchematicFileScreen(this,controller,selectedPath)));
         fixed("新建目录",88,80,()->ClientUi.setScreen(minecraft,new NewDirectoryScreen(this,controller,directory,()->{read(true);rows();}))).active=!importingFile();
         fixed("已加载",176,80,()->ClientUi.setScreen(minecraft,new ResourceScreen(this,controller))).active=!importingFile();
+        var toggle=fixed("缩略图："+(gallery?"开":"关"),264,100,()->{
+            gallery=!gallery;if(!gallery)thumbs.close();refresh();
+        });
+        hint(toggle,"切换文件列表和可见投影的缩略图");
         load=fixedAction("加载",innerWidth-164,80,this::loadSelected);updateActions();
     }
     private void updateActions(){boolean chosen=!selectedPath.isEmpty()&&!importingFile();if(load!=null)load.active=chosen;if(manage!=null)manage.active=chosen;}
@@ -98,6 +106,7 @@ final class BlueprintBrowserScreen extends MenuScreen {
         }
         var hovered=grid==null?null:grid.previewHovered();
         showPreview(hovered==null?selectedPath:hovered.path(),hovered==null?selectedName:hovered.name());
+        if(gallery && previewPending==null && pending==null && queryDue==0)thumbs.tick();
         if(previewPending!=null&&previewPending.isDone()){
             var completed=previewPending;String path=previewPath;previewPending=null;previewPath="";
             try{var images=completed.join();if(preview!=null&&path.equals(displayedPath))preview.images(images);}
@@ -109,6 +118,6 @@ final class BlueprintBrowserScreen extends MenuScreen {
         if(key==dev.betterlitematica.fabric.NativeInput.GLFW_KEY_DOWN&&getFocused()==search&&grid!=null&&!files.isEmpty()){setFocused(grid);return grid.keyPressed(key,scan,modifiers);}
         return super.keyPressed(key,scan,modifiers);
     }
-    @Override public void removed(){if(selectingFile!=null)selectingFile.cancel(false);if(copyingFile!=null)copyingFile.cancel(true);selectingFile=null;copyingFile=null;cancelRead();cancelPreview();preview=null;reloadOnInit=true;super.removed();}
+    @Override public void removed(){thumbs.close();if(selectingFile!=null)selectingFile.cancel(false);if(copyingFile!=null)copyingFile.cancel(true);selectingFile=null;copyingFile=null;cancelRead();cancelPreview();preview=null;reloadOnInit=true;super.removed();}
     @Override public void onClose(){if(selectingFile!=null)return;cancelRead();cancelPreview();super.onClose();}
 }

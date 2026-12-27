@@ -16,8 +16,11 @@ public final class PrinterInteractionGuard {
     private static int legacySequence;
     static long blockPackets(){return blockPackets;}
     private final MinecraftClient client;
+    private final dev.betterlitematica.construction.PlacementReceipts placements=new dev.betterlitematica.construction.PlacementReceipts();
+    boolean pending(long pos){context();return placements.waiting(pos,System.nanoTime());}
     private final PrinterInteractionTracker<Item> tracker=new PrinterInteractionTracker<>();
     private long manualUntil;private int manualSequence=-1;
+    private boolean checkTarget;
     private Object world,connection;private boolean sending;private Item preparedItem;private long preparedPos;private Object preparedBlock;
     PrinterInteractionGuard(MinecraftClient client){this.client=client;}
     private void context(){if(world!=client.world||connection!=client.getNetworkHandler()){clear();world=client.world;connection=client.getNetworkHandler();}}
@@ -27,9 +30,12 @@ public final class PrinterInteractionGuard {
         context();var item=wanted.getBlock().asItem();if(!tracker.allowed(item,System.nanoTime()))return false;
 
         preparedItem=manualWindowPending()||client.currentScreen instanceof HandledScreen<?>?null:item;
+        checkTarget=preparedItem!=null&&client.getServer()==null&&item.getClass()==net.minecraft.item.BlockItem.class
+            &&wanted.getProperties().isEmpty()&&!wanted.hasBlockEntity()&&client.world.getBlockState(pos).isAir()
+            &&wanted.isFullCube(client.world,pos);
         preparedPos=pos.asLong();preparedBlock=wanted.getBlock();if(preparedItem!=null)active=this;return true;
     }
-    void sending(boolean value){sending=value;if(!value){preparedItem=null;preparedBlock=null;if(!tracker.tracking()&&active==this)active=null;}}
+    void sending(boolean value){sending=value;if(!value){preparedItem=null;preparedBlock=null;if(!tracker.tracking()&&placements.empty()&&active==this)active=null;}}
     private boolean manualWindowPending(){
         if(manualOwner!=this)return false;if(System.nanoTime()>=manualUntil){manualOwner=null;return false;}return true;
     }
@@ -41,14 +47,21 @@ public final class PrinterInteractionGuard {
             else if(packet instanceof net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket use)manual.manualSequence=++legacySequence;
         }
         var guard=active;if(guard!=null&&guard.sending&&guard.preparedItem!=null&&packet instanceof net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket use)
-            guard.tracker.sent(guard.preparedItem,guard.preparedPos,guard.preparedBlock,++legacySequence,System.nanoTime());
+        {
+            long now=System.nanoTime();
+            guard.tracker.sent(guard.preparedItem,guard.preparedPos,guard.preparedBlock,++legacySequence,now);
+            if(guard.client.getServer()==null)guard.placements.sent(guard.preparedPos,legacySequence,now);
+
+        }
     }
     public static void acknowledged(int sequence){
         var manual=manualOwner;if(manual!=null&&manual.client.isOnThread()&&manual.manualSequence>=0&&sequence>=manual.manualSequence)manualOwner=null;
-        var guard=active;if(guard==null||!guard.client.isOnThread())return;guard.context();guard.tracker.acknowledged(sequence,System.nanoTime());
+        var guard=active;if(guard==null||!guard.client.isOnThread())return;guard.context();long now=System.nanoTime();
+        guard.tracker.acknowledged(sequence,now);
+        guard.placements.acknowledged(sequence,now);
     }
     void confirmed(BlockPos pos,BlockState actual){context();tracker.confirmedLegacy(pos.asLong(),actual.getBlock(),System.nanoTime());}
-    void cancel(){tracker.forget();sending=false;preparedItem=null;preparedBlock=null;if(active==this)active=null;}
+    void cancel(){placements.clear();tracker.forget();sending=false;preparedItem=null;preparedBlock=null;if(active==this)active=null;}
     void clear(){cancel();tracker.clear();if(manualOwner==this)manualOwner=null;}
     public static void manualUse(){
         var guard=active;if(guard!=null&&!guard.sending){guard.cancel();manualOwner=guard;guard.manualSequence=-1;guard.manualUntil=System.nanoTime()+5_000_000_000L;}

@@ -27,7 +27,12 @@ final class AnalysisScreen extends MenuScreen {
             cancel=buttonAt("取消",cellX(2,5),64,cellWidth(5),()->{if(analysis()!=null)controller.cancelAnalysis();updateMenu();},false,false);
             export=buttonAt("导出",cellX(3,5),64,cellWidth(5),()->controller.exportVerifier(target),false,false);
             highlight=buttonAt(controller.errorOverlayEnabled()?"高亮：开":"高亮：关",cellX(4,5),64,cellWidth(5),()->{controller.toggleErrorOverlay();refresh();},analysis()!=null,false);
-            if(results==null)results=new VerificationList(left,innerWidth,bodyBottom-bodyTop-94,key->controller.action(()->{var a=analysis();if(a!=null){if(a.report().ignored(key))a.report().restore(key);else a.report().ignore(key);rows(false);}}));addBody(results,94);rows(false);search.setChangedListener(v->{errorQuery=v;rows(true);});
+            if(results==null)results=new VerificationList(left,innerWidth,bodyBottom-bodyTop-94,key->controller.action(()->{var a=analysis();if(a!=null){if(a.report().ignored(key))a.report().restore(key);else a.report().ignore(key);rows(false);}}));results.onLocate(key->controller.action(()->{controller.plan().locate(analysis(),key);client.setScreen(null);}));
+            if(controller.plan().locating()) {
+                fixed("下一处",0,78,()->{controller.plan().skip();client.setScreen(null);});
+                fixed("停止定位",86,84,()->{controller.plan().stopLocating();refresh();});
+            }
+            addBody(results,94);rows(false);search.setChangedListener(v->{errorQuery=v;rows(true);});
         }
 
         updateMenu();

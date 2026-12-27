@@ -60,7 +60,7 @@ final class ProjectionInformation {
         boolean columns=showActual&&p.height()+a.height()+6>maxHeight;
         double width=columns?panelWidth*2+HudLayout.GAP:panelWidth,height=header+p.height()+6;
         if(showActual)height=header+(columns?Math.max(p.height(),a.height()):p.height()+a.height()+6)+6;
-        double x=layout.right()-width,y=layout.top();HudLayout.card(ui,x,y,width,height);
+        double x=layout.right()-width,y=layout.top();layout.panel(ui,x,y,width,height);
         HudIcons.target(ui,x+6,y+7,10,UiTheme.MUTED);ui.text(coordinates(),x+22,y+5,width-28,UiTheme.SECONDARY);
         panel(ui,projection,p,true,x,y+header,panelWidth);
         if(showActual){

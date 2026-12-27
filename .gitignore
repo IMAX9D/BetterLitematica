@@ -16,6 +16,7 @@
 /docs/testing/
 /docs/performance/
 **/src/test/
+!/versions/1.20.1/src/test/
 **/.mixin.out/
 **/crash-reports/
 **/.betterlitematica-cache/

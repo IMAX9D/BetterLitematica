@@ -154,7 +154,7 @@ final class PrinterActions {
     boolean materialAvailable(int material){return material==-1||available(material<=-2?Items.LIGHT:BuiltInRegistries.ITEM.byId(material));}
     static int heldMaterial(ItemStack held){return held.is(Items.LIGHT)?lightKey(StateResolver1201.itemState(Blocks.LIGHT.defaultBlockState(),held).getValue(LightBlock.LEVEL)):BuiltInRegistries.ITEM.getId(held.getItem());}
     private BlockState placementState(BlockState actual,BlockState expected,PrinterSettings settings,BlockPos pos){
-        BlockState place=expected;if(expected.getBlock() instanceof FlowerPotBlock&&!expected.is(Blocks.FLOWER_POT)&&actual.isAir())place=Blocks.FLOWER_POT.defaultBlockState();
+        BlockState place=expected;if(expected.getBlock() instanceof net.minecraft.world.level.block.FlowerPotBlock&&!expected.is(Blocks.FLOWER_POT)&&actual.isAir())place=Blocks.FLOWER_POT.defaultBlockState();
         if(expected.is(Blocks.FARMLAND)&&actual.isAir())place=Blocks.DIRT.defaultBlockState();Item item=place.getBlock().asItem();
         if(settings.coralSubstitute&&!available(item)){var live=PrinterRules.coralSubstitute(place);if(live!=null&&available(live.getBlock().asItem())&&(pos==null||dry(pos,live)))place=live;}
         if(settings.stripLogs&&!available(place.getBlock().asItem())){var id=BuiltInRegistries.BLOCK.getKey(place.getBlock());if(id.getPath().startsWith("stripped_")){var raw=BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath(id.getNamespace(),id.getPath().substring(9))).defaultBlockState();if(raw.hasProperty(BlockStateProperties.AXIS)&&place.hasProperty(BlockStateProperties.AXIS))raw=raw.setValue(BlockStateProperties.AXIS,place.getValue(BlockStateProperties.AXIS));if(raw.getBlock().asItem()!=Items.AIR)place=raw;}}
@@ -168,7 +168,7 @@ final class PrinterActions {
     private Item adjustmentItem(BlockState actual,BlockState expected,PrinterSettings s){
         if(s.stripLogs&&PrinterRules.isUnstripped(actual,expected))return tool(true);
         if(expected.is(Blocks.FARMLAND)&&actual.is(Blocks.DIRT))return tool(false);
-        if(actual.is(Blocks.FLOWER_POT)&&expected.getBlock() instanceof FlowerPotBlock pot)return pot.getPotted().asItem();
+        if(actual.is(Blocks.FLOWER_POT)&&expected.getBlock() instanceof net.minecraft.world.level.block.FlowerPotBlock pot)return pot.getPotted().asItem();
         if(PrinterRules.sameBlock(actual,expected)&&expected.hasProperty(BlockStateProperties.WATERLOGGED)&&actual.getValue(BlockStateProperties.WATERLOGGED)!=expected.getValue(BlockStateProperties.WATERLOGGED))return expected.getValue(BlockStateProperties.WATERLOGGED)?Items.WATER_BUCKET:Items.BUCKET;
         if(s.bonemeal&&expected.getBlock() instanceof CropBlock)return Items.BONE_MEAL;
         if(s.composter&&expected.is(Blocks.COMPOSTER))return compostMaterial(client.player.getMainHandItem().getItem(),s.compostItems,this::available);
@@ -257,6 +257,10 @@ final class PrinterActions {
         var eye=player.getEyePosition();double reach=client.player.blockInteractionRange();var mode=AccuratePlacement.resolve(client,protocol.get());
         BlockState actual=client.level.getBlockState(pos);var clicked=new BlockPos[6];var sneaking=new boolean[6];
         try{
+            if(actual.isAir()){
+                var safe=multiplayerFace(pos,wanted,settings,stack,mode,eye,reach*reach,originalYaw,originalPitch);
+                if(safe!=null)return safe;
+            }
             var hint=placementHints.get(wanted);float hintYaw=0,hintPitch=0;
             if(hint!=null){
                 hintYaw=hint.followYaw()?originalYaw:hint.yaw();hintPitch=hint.followPitch()?originalPitch:hint.pitch();
@@ -277,6 +281,35 @@ final class PrinterActions {
         }finally{player.setYRot(originalYaw);player.setXRot(originalPitch);PlayerInputBridge.shift(player,originalSneak);}
         return null;
     }
+    /**
+     * A second builder can fill an air target before its packet arrives. A click on a stable
+     * support still resolves to the intended cell. Without a support, point into matching
+     * work instead of off the edge. Never change the coordinate we predict locally.
+     */
+    private PlacementPlan multiplayerFace(BlockPos pos,BlockState wanted,PrinterSettings settings,ItemStack stack,
+            AccuratePlacement.Mode mode, Vec3 eye,double reachSquared,float yaw,float pitch) {
+        if(client.getSingleplayerServer()!=null||controller==null||!settings.airPlace||!settings.print
+            ||!wanted.getProperties().isEmpty()||wanted.hasBlockEntity()||!wanted.isCollisionShapeFullBlock(client.level,pos)
+            ||stack.getItem().getClass()!=BlockItem.class||stack.getComponentsPatch().isEmpty()==false)return null;
+        for(var side:SIDES){
+            var support=pos.relative(side.getOpposite());
+            if(!WorldChunks.loaded(client.level,support)||client.level.isOutsideBuildHeight(support)
+                ||!client.level.getWorldBorder().isWithinBounds(support)||interactions.pending(support.asLong()))continue;
+            var state=client.level.getBlockState(support);
+            if(state.isAir()||state.canBeReplaced()||state.hasBlockEntity()||!state.isCollisionShapeFullBlock(client.level,support)
+                ||state.getBlock() instanceof FallingBlock||!state.getFluidState().isEmpty())continue;
+            var plan=placementOnFace(pos,wanted,stack,mode,eye,reachSquared,support,true,side,HEIGHTS[0],yaw,pitch);
+            if(plan!=null)return plan;
+        }
+        for(var side:SIDES){
+            if(!controller.printer().sameTarget(pos.relative(side),wanted))continue;
+            var plan=placementOnFace(pos,wanted,stack,mode,eye,reachSquared,pos,settings.forceSneak,side,HEIGHTS[0],yaw,pitch);
+            if(plan!=null)return plan;
+        }
+        return null;
+    }
+
+
     private PlacementPlan placementCandidate(BlockPos pos,BlockState wanted,PrinterSettings settings,ItemStack stack,BlockState actual,AccuratePlacement.Mode mode,Vec3 eye,double reachSquared,BlockPos[] faces,boolean[] sneaking,Direction side,double height,float yaw,float pitch){
         int index=side.ordinal();BlockPos clicked=faces[index];
         if(clicked==null){BlockPos support=pos.relative(side.getOpposite());var supportState=client.level.getBlockState(support);
@@ -314,7 +347,16 @@ final class PrinterActions {
             player.setYRot(yaw);player.setXRot(pitch);PlayerInputBridge.shift(player,sneak);
             if(turn)client.getConnection().send(new ServerboundMovePlayerPacket.Rot(yaw,pitch,player.onGround(),player.horizontalCollision));
             if(sneak!=oldSneak)PlayerInputBridge.sendShift(player,sneak);
+            var beforeStack=player.getMainHandItem();
+            int beforeCount=beforeStack.getCount(),selected=player.getInventory().getSelectedSlot();
+            Item beforeItem=beforeStack.getItem();
             long beforePacket=PrinterInteractionGuard.blockPackets();var result=target==null?client.gameMode.useItemOn(player,InteractionHand.MAIN_HAND,hit):AccuratePlacement.use(client,mode,target,wanted,hit);dispatched=PrinterInteractionGuard.blockPackets()!=beforePacket;VersionGameplay.swingUse(player,InteractionHand.MAIN_HAND,result);
+            if(dispatched&&result.consumesAction()&&target!=null&&!player.isCreative()&&client.getSingleplayerServer()==null
+                &&beforeItem instanceof BlockItem&&selected==player.getInventory().getSelectedSlot()){
+                var after=player.getMainHandItem();
+                if(after.isEmpty()||after.is(beforeItem))
+                    transfers.consumed(selected,beforeItem,beforeCount,after.getCount(),materialTick);
+            }
             return result.consumesAction()?Outcome.SENT:fail(client.getSingleplayerServer()!=null?Outcome.RETRY:Outcome.UNSUPPORTED,PrinterReason.of(PrinterReason.Id.REJECTED,"放置未接受"));
         }finally{
             player.setYRot(oldYaw);player.setXRot(oldPitch);PlayerInputBridge.shift(player,oldSneak);

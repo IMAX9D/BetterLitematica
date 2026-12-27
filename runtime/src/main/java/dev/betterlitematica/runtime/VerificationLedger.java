@@ -63,6 +63,55 @@ public final class VerificationLedger implements AutoCloseable {
         var requested=List.copyOf(keys);var skip=Set.copyOf(ignored);var result=track(new CompletableFuture<Map<SectionKey,SpatialSection>>());if(closed){result.cancel(false);return result;}
         try{dispatch(result,()->{try{var output=new LinkedHashMap<SectionKey,SpatialSection>();for(var key:requested){if(closed||result.isCancelled())throw new CancellationException();var record=records.get(key);if(record==null){output.put(key,new SpatialSection(0,List.of(),null));continue;}var section=read(key);var cells=new ArrayList<HighlightCuboids.Cell>();for(var sample:section.positions())if(!skip.contains(sample.key()))cells.add(new HighlightCuboids.Cell(sample.position(),sample.key().type().ordinal()));output.put(key,new SpatialSection(record.revision(),HighlightCuboids.merge(cells),record.bounds()));}result.complete(Collections.unmodifiableMap(output));}catch(Exception e){result.completeExceptionally(e);}});}catch(RejectedExecutionException e){result.completeExceptionally(e);}return result;
     }
+    /** Query the full spatial records, including groups absent from the capped sample list.
+     * All disk reads stay on the ledger worker and yield to verification every eight sections. */
+    public CompletableFuture<Optional<Vec3i>> nearest(VerificationReport.Key group, Vec3i eye, Set<Vec3i> skip) {
+        Objects.requireNonNull(group);
+        Objects.requireNonNull(eye);
+        var excluded=Set.copyOf(skip);
+        var result=track(new CompletableFuture<Optional<Vec3i>>());
+        if(closed){result.cancel(false);return result;}
+        record Hit(SectionKey key, double distance) {}
+        class Search implements Runnable {
+            final PriorityQueue<Hit> queue=new PriorityQueue<>(Comparator.comparingDouble(Hit::distance));
+            boolean started;
+            double best=Double.POSITIVE_INFINITY;
+            Vec3i chosen;
+
+            void submit() {
+                try { dispatch(result,this); }
+                catch(RejectedExecutionException busy) { result.completeExceptionally(busy); }
+            }
+            @Override public void run() {
+                try {
+                    if(closed || result.isDone()){result.cancel(false);return;}
+                    if(!started){
+                        for(var entry:records.entrySet()){
+                            if(closed || result.isDone()){result.cancel(false);return;}
+                            var box=entry.getValue().bounds();
+                            if(box!=null)queue.add(new Hit(entry.getKey(),distanceSquared(box,eye)));
+                        }
+                        started=true;
+                    }
+                    for(int i=0;i<8 && !queue.isEmpty() && queue.peek().distance()<best;i++){
+                        var section=read(queue.remove().key());
+                        if(!section.groups().containsKey(group)) continue;
+                        for(var sample:section.positions()){
+                            if(!sample.key().equals(group) || excluded.contains(sample.position()))continue;
+                            Vec3i p=sample.position();
+                            double dx=(double)p.x()-eye.x(),dy=(double)p.y()-eye.y(),dz=(double)p.z()-eye.z();
+                            double d=dx*dx+dy*dy+dz*dz;
+                            if(d<best){chosen=p;best=d;}
+                        }
+                    }
+                    if(queue.isEmpty() || queue.peek().distance()>=best)result.complete(Optional.ofNullable(chosen));
+                    else submit();
+                } catch(Exception failure){result.completeExceptionally(failure);}
+            }
+        }
+        new Search().submit();
+        return result;
+    }
     private static PlacementBounds bounds(List<VerificationReport.Sample> positions){if(positions.isEmpty())return null;int x0=Integer.MAX_VALUE,y0=x0,z0=x0,x1=Integer.MIN_VALUE,y1=x1,z1=x1;for(var sample:positions){var p=sample.position();x0=Math.min(x0,p.x());y0=Math.min(y0,p.y());z0=Math.min(z0,p.z());x1=Math.max(x1,p.x());y1=Math.max(y1,p.y());z1=Math.max(z1,p.z());}return new PlacementBounds(new Vec3i(x0,y0,z0),new Vec3i(x1,y1,z1));}
     private static double distanceSquared(PlacementBounds box,Vec3i point){double x=Math.max(0,Math.max((double)box.min().x()-point.x(),(double)point.x()-box.max().x())),y=Math.max(0,Math.max((double)box.min().y()-point.y(),(double)point.y()-box.max().y())),z=Math.max(0,Math.max((double)box.min().z()-point.z(),(double)point.z()-box.max().z()));return x*x+y*y+z*z;}
     private void open()throws IOException{if(file==null){path=Files.createTempFile("betterlitematica-verification-",".bin");file=new RandomAccessFile(path.toFile(),"rw");}}

@@ -17,7 +17,7 @@ public final class UiGlyphArt {
     public enum Kind {
         BRAND, LOAD, PRINTER, SELECTION, PASTE, TASKS, VERSIONS, SETTINGS, RESTORE,
         EYE, EYE_OFF, TUNE, TRASH, BACK, FOLDER, FILE, SEARCH, CHECK, PLUS, REFRESH, UP, NEXT, COPY,
-        LAYERS, MODES, PLAY, LOCK
+        LAYERS, MODES, PLAY, LOCK, ROUTE
     }
     public static final int MIN_PIXELS=8,MAX_PIXELS=128,SUPERSAMPLING=4;
     public record Raster(int size,int[] argb){
@@ -65,6 +65,15 @@ public final class UiGlyphArt {
                 g.draw(new Line2D.Double(12,10.5,12,16.5));g.draw(new Line2D.Double(9.2,13.6,12,16.5));g.draw(new Line2D.Double(14.8,13.6,12,16.5));
             }
             case FOLDER -> folder(g);
+            case ROUTE -> {
+                var path=new Path2D.Double();
+                path.moveTo(8,18);path.lineTo(16.5,18);
+                path.curveTo(21,18,21,12,16.5,12);
+                path.lineTo(7.5,12);path.curveTo(3,12,3,6,7.5,6);
+                path.lineTo(16,6);g.draw(path);
+                g.draw(new Ellipse2D.Double(3.5,15.75,4.5,4.5));
+                g.draw(new Ellipse2D.Double(16,3.75,4.5,4.5));
+            }
             case PRINTER -> {
                 g.draw(new RoundRectangle2D.Double(3.5,9,17,8,2.4,2.4));
                 var paper=new Path2D.Double();paper.moveTo(7,9);paper.lineTo(7,4);paper.lineTo(17,4);paper.lineTo(17,9);g.draw(paper);

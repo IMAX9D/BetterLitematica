@@ -1,6 +1,8 @@
 package dev.betterlitematica.fabric;
 
 final class DisplayOptions {
+    boolean navigationDetails, recommendStand=true;
+    int badgeXPercent=5,badgeYPercent=5;
     boolean projection=true,selection=true,placementBounds,regionBounds,origins,information,informationStates=true,informationWorld=true,errorsThrough;
     PrinterSettings.HighlightStyle errorStyle=PrinterSettings.HighlightStyle.OUTLINE;
 

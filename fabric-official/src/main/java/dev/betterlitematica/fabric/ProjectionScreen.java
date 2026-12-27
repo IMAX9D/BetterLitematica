@@ -44,7 +44,10 @@ final class ProjectionScreen extends MenuScreen {
         tile(Kind.TASKS,"任务管理",right,tw,0,2,()->ClientUi.setScreen(minecraft,new TaskScreen(this,controller)),false);
         tile(Kind.VERSIONS,"项目版本",right,tw,1,2,()->ClientUi.setScreen(minecraft,new ProjectScreen(this,controller)),false);
         tile(Kind.SETTINGS,"设置与快捷键",right,tw,0,3,()->ClientUi.setScreen(minecraft,new OptionsScreen(this,controller)),false);
-        if(controller.hasDraftRecovery())tile(Kind.RESTORE,"恢复编辑",right,tw,1,3,()->ClientUi.setScreen(minecraft,new DraftRecoveryScreen(this,controller)),true);
+        tile(Kind.ROUTE,"施工计划",right,tw,1,3,()->ClientUi.setScreen(minecraft,new ConstructionScreen(this,controller)),false);
+        if(controller.hasDraftRecovery())fixed("恢复编辑",84,88,()->ClientUi.setScreen(minecraft,new DraftRecoveryScreen(this,controller)));
+        if(controller.plan().locating())fixed("停止定位",180,84,()->{controller.plan().stopLocating();refresh();});
+        if(controller.plan().guiding()&&!controller.plan().locating())fixed("下一段",180,76,()->{controller.plan().skip();ClientUi.setScreen(minecraft,null);});
         var feedback=fixed("问题反馈",0,76,()->ClientUi.setScreen(minecraft,new BugReportScreen(this,controller)));
         hint(feedback,"描述问题并提交给维护者，可选择附带日志或崩溃报告。");
         snapshot=snapshot();

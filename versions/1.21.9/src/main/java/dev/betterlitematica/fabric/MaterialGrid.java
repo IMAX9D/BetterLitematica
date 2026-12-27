@@ -10,6 +10,7 @@ final class MaterialGrid extends ButtonWidget {
     private List<PlacementAnalysis.Material> rows=List.of();
     private List<ItemStack> icons=List.of();
     private double scroll;private boolean dragging;
+    private int hoverIndex=-1;private long hoverSince;
     MaterialGrid(int x,int width,int height){super(x,0,width,height,Text.literal("材料"),b->{},DEFAULT_NARRATION_SUPPLIER);}
     void rows(List<PlacementAnalysis.Material> next,boolean reset){
         if(!rows.equals(next)){rows=List.copyOf(next);icons=rows.stream().map(row->new ItemStack(row.item())).toList();}
@@ -57,7 +58,8 @@ final class MaterialGrid extends ButtonWidget {
             }
         }finally{ui.unclip();}
         if(maxScroll()>0){double thumb=Math.max(18,height*(double)height/content()),y=getY()+(height-thumb)*scroll/maxScroll();ui.roundRect(getX()+width-4,getY(),getX()+width-2,getY()+height,1,UiMotion.alpha(UiTheme.TRACK,.8));ui.roundRect(getX()+width-4,y,getX()+width-2,y+thumb,1,UiTheme.THUMB);}
-        if(hover>=0){var m=rows.get(hover);int x=Math.min(getX()+width-244,Math.max(getX(),mouseX+10)),y=Math.min(getY()+height-62,Math.max(getY(),mouseY+12));
+        if(hoverIndex!=hover||dragging){hoverIndex=hover;hoverSince=System.nanoTime();}
+        if(hover>=0&&!dragging && System.nanoTime()-hoverSince>=350_000_000L){var m=rows.get(hover);int x=Math.min(getX()+width-244,Math.max(getX(),mouseX+10)),y=Math.min(getY()+height-62,Math.max(getY(),mouseY+12));
             ctx.getMatrices().pushMatrix();ctx.createNewRootLayer();
             try{MenuScreen.tooltip(ui,x,y,240,60);ui.text(m.item().getName().getString(),x+6,y+4,228,UiTheme.TEXT);
             ui.text("总 "+m.total()+" · 有 "+m.available(),x+6,y+22,228,UiTheme.SECONDARY);

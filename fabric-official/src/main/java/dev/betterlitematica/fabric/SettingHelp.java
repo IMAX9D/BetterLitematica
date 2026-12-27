@@ -51,6 +51,7 @@ final class SettingHelp {
         put(SettingId.PRINTER_FLUIDS,"清理流体","设置排流体处理的流体 ID 名单。");
         put(SettingId.PRINTER_COMPOST_ITEMS,"堆肥材料","设置可用于填充堆肥桶的物品 ID 名单。");
         put(SettingId.PRINTER_THREADS,"搜索线程","设置后台发现施工任务的线程数量。");
+        put(SettingId.PRINTER_SMART_ORDER,"智能施工顺序","在扫描批次内优先放基础方块，再处理朝向、附着和联动。按材料批量打印生效时优先按材料。");
         put(SettingId.PRINTER_MATERIAL_BATCH,"按材料批量打印","建立磁盘材料缓存，连续打印一种材料，再切换下一种；无法放置的位置随后复查。配合背包补货包可集中备满当前材料，保留工具和保护栏。缓存不设总容量上限。投影打印时生效；选区填充、流体清理、破基岩与清理多余方块沿用常规扫描。");
         put(SettingId.PRINTER_BREAK_INTERVAL,"破坏间隔 / tick","设置两批挖掘操作之间的等待时间。");
         put(SettingId.PRINTER_BREAK_PER_TICK,"每 tick 破坏上限","限制每 tick 的挖掘操作数；0 按时间预算执行。");
@@ -88,6 +89,10 @@ final class SettingHelp {
         put(SettingId.DISPLAY_RENDER_BUDGET,"投影显存","投影可占用的显存上限；用满时保留离你最近的部分，转身不会重新加载。自动按显卡估算，不限可能耗尽显存。");
         put(SettingId.DISPLAY_BUILD_BUDGET,"加载预算","每帧用于把新投影送入显卡的最长时间；越高加载越快，加载期间帧率可能下降，加载完成后不占用。");
         put(SettingId.DISPLAY_PROJECTION,"投影方块","显示或隐藏投影的方块模型。");
+        put(SettingId.DISPLAY_NAVIGATION_DETAILS,"导航详情","在导航标记之外显示目标名称、方向和世界坐标。");
+        put(SettingId.DISPLAY_RECOMMEND_STAND,"推荐站位","用圆环标出能覆盖较多待建方块的位置。飞行时也可推荐空中位置。");
+        put(SettingId.DISPLAY_BADGE_X,"徽章水平位置","左右移动投影与打印机徽章。");
+        put(SettingId.DISPLAY_BADGE_Y,"徽章垂直位置","上下移动投影与打印机徽章。");
         put(SettingId.DISPLAY_LAYERS,"分层","选择投影显示与施工的层范围。");
         put(SettingId.DISPLAY_PLACEMENT_BOUNDS,"摆放边框","显示各投影摆放的外边界。");
         put(SettingId.DISPLAY_REGION_BOUNDS,"子区域边框","显示投影内部子区域的边界。");

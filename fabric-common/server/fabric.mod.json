@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "betterlitematica_crew",
+  "version": "${version}",
+  "name": "BetterLitematica 协作服务",
+  "description": "可选的整图合作打印、进度同步与打印落点复核。",
+  "environment": "server",
+  "mixins": [${checks}],
+  "entrypoints": {
+    "main": [
+      "dev.betterlitematica.team.CrewServer"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
+    "java": ">=${javaVersion}",
+    "${apiId}": ">=${apiVersion}"
+  }
+}

@@ -23,7 +23,7 @@ record ToolHudData(ToolMode mode, boolean area, String badge, List<Row> rows) {
     }
 
     static boolean visible(boolean player, boolean menu, boolean hidden, boolean rendering, boolean held, ToolMode mode) {
-        return player && !menu && !hidden && rendering && (held || mode==ToolMode.REBUILD);
+        return player && !menu && !hidden && rendering && held;
     }
 
     static ToolHudData capture(Input input) {

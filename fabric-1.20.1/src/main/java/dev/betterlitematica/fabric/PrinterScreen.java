@@ -26,7 +26,7 @@ final class PrinterScreen extends MenuScreen {
     @Override protected boolean showBack(){return false;}
     @Override protected void buildMenu(){
         readers.clear();fields.clear();
-        addBody(new OverlayLabel(left,innerWidth,"启用投影 · "+controller.printerPlacements().size()),0);
+        addBody(new OverlayLabel(left,innerWidth,controller.plan().restricted()?controller.plan().scopeLabel():"启用投影 · "+controller.printerPlacements().size()),0);
         ghostAt("搜索设置",left+innerWidth-240,0,82,()->{read();client.setScreen(new SettingsSearchScreen(this,controller));},true);
         String[] tabs={"施工","通用","策略","过滤","性能","高亮"};
         for(int i=0;i<tabs.length;i++){int next=i;tabAt(tabs[i],cellX(i,tabs.length),26,cellWidth(tabs.length),()->{read();tab=next;refresh();},tab==i);}
@@ -96,6 +96,7 @@ final class PrinterScreen extends MenuScreen {
         toggle(SettingId.PRINTER_CORAL,"珊瑚替代",0,82,()->draft.coralSubstitute,v->draft.coralSubstitute=v);
         toggle(SettingId.PRINTER_SAFE_OBSERVER,"侦测器顺序检查",1,82,()->draft.safeObserver,v->draft.safeObserver=v);
         toggle(SettingId.PRINTER_CONTAINER_FILL,"容器填充",0,108,()->draft.containerFill,v->draft.containerFill=v);
+        toggle(SettingId.PRINTER_SMART_ORDER,"智能施工顺序",1,108,()->draft.smartOrder,v->draft.smartOrder=v);
         setting(SettingId.PRINTER_SUPPLY,buttonAt("补给："+draft.supply.label(),cellX(0,2),144,cellWidth(2),()->{read();draft.supply=PrinterSupply.Source.values()[(draft.supply.ordinal()+1)%PrinterSupply.Source.values().length];refresh();},true,false));
     }
     private void highlightPage(){

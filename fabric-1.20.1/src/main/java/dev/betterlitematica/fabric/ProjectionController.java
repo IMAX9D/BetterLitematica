@@ -31,6 +31,7 @@ final class ProjectionController implements AutoCloseable {
     }
     private final MinecraftClient client;
     private final ToolInteractions tool;private final ToolWorldOperations toolWorld;
+    private final ConstructionPlan plan;
     private final PrinterEngine printer;private final InventoryTransfers inventoryTransfers;private final BedrockController bedrock;
     private final NearbyProjectionHighlights nearbyHighlights=new NearbyProjectionHighlights();
     private final DraftWriter draftWriter=new DraftWriter();private Path draftFile;private CompletableFuture<DraftStore.Draft> draftReading;private DraftStore.Draft recoveringDraft;private CompletableFuture<SchematicEdits> draftRecovering;private CompletableFuture<Path> draftArchiving;private boolean draftRetrySource;private String draftError="";private long checkpointRevision=-1;private Placement checkpointPlacement;private String checkpointFailure="";
@@ -130,7 +131,7 @@ final class ProjectionController implements AutoCloseable {
     private CompletableFuture<int[]> previewCapture;
 
     ProjectionController(MinecraftClient client) {
-        this.client = client;editor=new SchematicEditor(client,this);inventoryTransfers=new InventoryTransfers(client,()->options);bedrock=new BedrockController(client,this);printer=new PrinterEngine(client,this);toolWorld=new ToolWorldOperations(client,this);tool=new ToolInteractions(client,this);
+        this.client = client;plan=new ConstructionPlan(client,this);editor=new SchematicEditor(client,this);inventoryTransfers=new InventoryTransfers(client,()->options);bedrock=new BedrockController(client,this);printer=new PrinterEngine(client,this);toolWorld=new ToolWorldOperations(client,this);tool=new ToolInteractions(client,this);
         Path game = FabricLoader.getInstance().getGameDir().toAbsolutePath();
         schematicDirectory = game.resolve("schematics"); cacheDirectory = game.resolve(".betterlitematica-cache");
         temporarySources=new TemporarySources(cacheDirectory);
@@ -215,6 +216,7 @@ final class ProjectionController implements AutoCloseable {
 
         if(ready){boolean smooth=smoothFollow();for(var entry:entries.values())if(entry.renderer!=null)entry.renderer.layer(layer,smooth);}
         if (analysis != null) {analysis.tick();if(errorOverlay&&client.player!=null){var position=net.minecraft.util.math.BlockPos.ofFloored(client.player.getEyePos());analysis.updateHighlights(new Vec3i(position.getX(),position.getY(),position.getZ()));}}
+        plan.tick();
         nearbyHighlights.tick(client,this);
         materialTotals();
 
@@ -286,7 +288,7 @@ final class ProjectionController implements AutoCloseable {
     boolean entityOverlayMaskNeeded(WorldRenderContext context){
         if(!rendering||temporarilyHidden)return false;
         var gizmo=tool.gizmo();gizmo.prepareFrame();
-        return gizmo.visible(context)||editor.marker()!=null||(errorOverlay&&analysis!=null&&!analysis.highlightBoxes().isEmpty())
+        return gizmo.visible(context)||plan.marker()!=null||editor.marker()!=null||(errorOverlay&&analysis!=null&&!analysis.highlightBoxes().isEmpty())
             ||(options.printer.highlights&&options.printer.highlightOnTop&&(!nearbyHighlights.boxes().isEmpty()||!printer.actionMarks(System.nanoTime()).isEmpty()));
     }
     void render(WorldRenderContext context) {
@@ -297,7 +299,7 @@ final class ProjectionController implements AutoCloseable {
 
         for(var entry:entries.values())if(entry.renderer!=null)entry.renderer.prepareFrame(context,show&&entry.placement.enabled()&&entry.placement.renderBlocks());
         cleanupEditorBaselines();releaseGpu(64,System.nanoTime()+1_000_000L);
-        if (!rendering||temporarilyHidden) return;
+        if (!rendering||temporarilyHidden){plan.hide();return;}
         var gizmo=tool.gizmo();boolean toolBounds=gizmo.showBounds();
         if(options.boxes||toolBounds)ProjectionOverlays.selection(client,context,gizmo.selectionPreview(),selectionTarget,toolBounds);
         for(var entry:entries.values())if(entry.renderer!=null)entry.renderer.drain();
@@ -315,6 +317,7 @@ final class ProjectionController implements AutoCloseable {
         ProjectionOverlays.placements(client,context,entries.values().stream().filter(e->e.renderer!=null&&e.placement.enabled()).map(e->e.renderer.layout()).toList(),selected,options.display,toolBounds,gizmo.previewPlacement(),gizmo.previewOffset());
         if(options.printer.highlights){ProjectionOverlays.prepareNearby(client,context,nearbyHighlights.boxes(),options.printer,options.display.extraColor,visualLayer(context.tickDelta()));ProjectionOverlays.drawNearby(client,context,options.printer,false);}
         printer.render(context);ProjectionOverlays.marker(client,context,editor.marker());
+        plan.render(context);
         if(options.printer.highlights)ProjectionOverlays.drawNearby(client,context,options.printer,true);
         if (errorOverlay && analysis != null) ProjectionOverlays.errorBoxes(client,context,analysis.highlightBoxes(),options.display,true,options.printer.highlightLimit,visualLayer(context.tickDelta()));
         gizmo.render(context);
@@ -328,6 +331,8 @@ final class ProjectionController implements AutoCloseable {
     ToolWorldOperations toolWorld(){return toolWorld;}
     boolean toolRenderingEnabled(){return rendering&&!temporarilyHidden;}
     InventoryTransfers inventoryTransfers(){return inventoryTransfers;}
+    ConstructionPlan plan(){return plan;}
+    ProjectionRenderer1201 planRenderer(UUID id){var e=entries.get(id);return e==null?null:e.renderer;}
     PrinterEngine printer(){return printer;}
     BedrockController bedrock(){return bedrock;}
     NearbyProjectionHighlights nearbyHighlights(){return nearbyHighlights;}
@@ -339,7 +344,7 @@ final class ProjectionController implements AutoCloseable {
         @Override public int hashCode(){return Objects.hash(placement.id(),placement.name(),placement.source(),placement.transform(),placement.enabled(),placement.locked(),placement.opacity(),placement.regions(),placement.renderBlocks(),placement.lockedAxes(),placement.overlapRule(),System.identityHashCode(renderer),System.identityHashCode(metadata));}
     }
     List<Placement> printerPlacements(){return entries.values().stream().map(e->e.placement).filter(Placement::enabled).toList();}
-    List<PrinterSource> printerSources(){return entries.values().stream().filter(e->e.placement.enabled()).map(e->new PrinterSource(e.placement,e.renderer,e.renderer==null?e.metadata:e.renderer.metadata())).toList();}
+    List<PrinterSource> printerSources(){return entries.values().stream().filter(e->e.placement.enabled()&&plan.includes(e.placement.id())).map(e->new PrinterSource(e.placement,e.renderer,e.renderer==null?e.metadata:e.renderer.metadata())).toList();}
     java.util.function.Function<Vec3i,PrinterSample> printerSampler(){
         var sources=printerSources();for(var source:sources)if(source.renderer()!=null)source.renderer().drain();
         return PrinterIcePolicy.view(new PrinterProjectionView(sources),options.printer,client.world);
@@ -413,6 +418,7 @@ final class ProjectionController implements AutoCloseable {
     PlacementAnalysis analysis() { return analysis; }
     void worldBlockChanged(net.minecraft.world.BlockView world,BlockPos pos){
         if(world!=client.world||client.world==null||!client.isOnThread())return;
+        plan.changed(pos);
         nearbyHighlights.changed(pos,client.world.getBlockState(pos));printer.feedbackChanged(pos);
         if(!entries.isEmpty()){var state=client.world.getBlockState(pos);for(var entry:entries.values())if(entry.renderer!=null)entry.renderer.worldBlockChanged(pos,state);}
         if(analysis!=null&&analysis.world(client.world))analysis.changed(pos);
@@ -421,6 +427,7 @@ final class ProjectionController implements AutoCloseable {
         if(world!=client.world||client.world==null||!client.isOnThread())return;
         boolean loaded=client.world.getChunkManager().isChunkLoaded(x,z);
         if(commands!=null&&loaded)commands.chunkLoaded(x,z);
+        plan.chunkChanged(x,z);
         nearbyHighlights.chunkChanged(x,z,loaded);printer.feedbackChunkChanged(x,z);
         if(!loaded)for(var entry:entries.values())if(entry.renderer!=null)entry.renderer.worldChunkUnloaded(x,z);
         if(!entries.isEmpty())renderChanges.chunk(x,z,client.world.getBottomY(),client.world.getTopY());
@@ -430,7 +437,7 @@ final class ProjectionController implements AutoCloseable {
 
     void startAnalysis(UUID id) { Entry entry=entries.get(id);if(entry==null)throw new IllegalStateException("投影已移除"); if (entry.renderer == null) throw new IllegalStateException("请等待投影加载完成"); cancelAnalysis(); analysis = new PlacementAnalysis(entry.renderer, client.world, LayerRange.ALL); }
     void pauseAnalysis() { if (analysis == null) throw new IllegalStateException("尚无扫描任务"); analysis.pause(); }
-    void cancelAnalysis() { errorOverlay = false; if (analysis != null) analysis.cancel(); ProjectionOverlays.releaseVerificationIndex(); }
+    void cancelAnalysis() { plan.stopLocating();errorOverlay = false; if (analysis != null) analysis.cancel(); ProjectionOverlays.releaseVerificationIndex(); }
     boolean errorOverlayEnabled() { return errorOverlay; }
     void toggleErrorOverlay() { errorOverlay = !errorOverlay; if (!errorOverlay) ProjectionOverlays.releaseVerificationIndex(); }
     void exportMaterials() { exportMaterials(1,false,""); }
@@ -948,6 +955,7 @@ final class ProjectionController implements AutoCloseable {
         var persistent=placements().stream().map(p->draftAdoptions.getOrDefault(p.id(),p)).filter(p->!TemporarySources.temporary(p.source())).toList();UUID savedSelection=persistent.stream().anyMatch(p->p.id().equals(selected))?selected:null;io.save(sessionFile, new PlacementSession(persistent, savedSelection, layer, opacity, rendering)); dirty = false;
     }
     private void release() {
+        plan.clear();
         nearbyHighlights.clear();
         renderChanges.clear();
         editor.reset();draftAdoptions.clear();draftReading=null;draftRecovering=null;draftArchiving=null;recoveringDraft=null;draftError="";draftRetrySource=false;if(draftFile!=null)draftWriter.release(draftFile);draftFile=null;checkpointRevision=-1;checkpointPlacement=null;checkpointFailure="";

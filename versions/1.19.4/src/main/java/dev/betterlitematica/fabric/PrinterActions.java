@@ -235,6 +235,10 @@ final class PrinterActions {
         var eye=player.getEyePos();double reach=client.interactionManager.getReachDistance();var mode=AccuratePlacement.resolve(client,protocol.get());
         BlockState actual=client.world.getBlockState(pos);var clicked=new BlockPos[6];var sneaking=new boolean[6];
         try{
+            if(actual.isAir()){
+                var safe=multiplayerFace(pos,wanted,settings,stack,mode,eye,reach*reach,originalYaw,originalPitch);
+                if(safe!=null)return safe;
+            }
             var hint=placementHints.get(wanted);float hintYaw=0,hintPitch=0;
             if(hint!=null){
                 hintYaw=hint.followYaw()?originalYaw:hint.yaw();hintPitch=hint.followPitch()?originalPitch:hint.pitch();
@@ -255,6 +259,35 @@ final class PrinterActions {
         }finally{player.setYaw(originalYaw);player.setPitch(originalPitch);player.input.sneaking=originalSneak;}
         return null;
     }
+    /**
+     * A second builder can fill an air target before its packet arrives. A click on a stable
+     * support still resolves to the intended cell. Without a support, point into matching
+     * work instead of off the edge. Never change the coordinate we predict locally.
+     */
+    private PlacementPlan multiplayerFace(BlockPos pos,BlockState wanted,PrinterSettings settings,ItemStack stack,
+            AccuratePlacement.Mode mode, Vec3d eye,double reachSquared,float yaw,float pitch) {
+        if(client.getServer()!=null||controller==null||!settings.airPlace||!settings.print
+            ||!wanted.getProperties().isEmpty()||wanted.hasBlockEntity()||!wanted.isFullCube(client.world,pos)
+            ||stack.getItem().getClass()!=BlockItem.class||stack.hasNbt())return null;
+        for(var side:SIDES){
+            var support=pos.offset(side.getOpposite());
+            if(!WorldChunks.loaded(client.world,support)||client.world.isOutOfHeightLimit(support)
+                ||!client.world.getWorldBorder().contains(support)||interactions.pending(support.asLong()))continue;
+            var state=client.world.getBlockState(support);
+            if(state.isAir()||state.isReplaceable()||state.hasBlockEntity()||!state.isFullCube(client.world,support)
+                ||state.getBlock() instanceof FallingBlock||!state.getFluidState().isEmpty())continue;
+            var plan=placementOnFace(pos,wanted,stack,mode,eye,reachSquared,support,true,side,HEIGHTS[0],yaw,pitch);
+            if(plan!=null)return plan;
+        }
+        for(var side:SIDES){
+            if(!controller.printer().sameTarget(pos.offset(side),wanted))continue;
+            var plan=placementOnFace(pos,wanted,stack,mode,eye,reachSquared,pos,settings.forceSneak,side,HEIGHTS[0],yaw,pitch);
+            if(plan!=null)return plan;
+        }
+        return null;
+    }
+
+
     private PlacementPlan placementCandidate(BlockPos pos,BlockState wanted,PrinterSettings settings,ItemStack stack,BlockState actual,AccuratePlacement.Mode mode,Vec3d eye,double reachSquared,BlockPos[] faces,boolean[] sneaking,Direction side,double height,float yaw,float pitch){
         int index=side.ordinal();BlockPos clicked=faces[index];
         if(clicked==null){BlockPos support=pos.offset(side.getOpposite());var supportState=client.world.getBlockState(support);
@@ -292,7 +325,16 @@ final class PrinterActions {
             player.setYaw(yaw);player.setPitch(pitch);player.input.sneaking=sneak;
             if(turn)client.getNetworkHandler().sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(yaw,pitch,player.isOnGround()));
             if(sneak!=oldSneak)client.getNetworkHandler().sendPacket(new ClientCommandC2SPacket(player,sneak?ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY:ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY));
+            var beforeStack=player.getMainHandStack();
+            int beforeCount=beforeStack.getCount(),selected=player.getInventory().selectedSlot;
+            Item beforeItem=beforeStack.getItem();
             long beforePacket=PrinterInteractionGuard.blockPackets();var result=target==null?client.interactionManager.interactBlock(player,Hand.MAIN_HAND,hit):AccuratePlacement.use(client,mode,target,wanted,hit);dispatched=PrinterInteractionGuard.blockPackets()!=beforePacket;if(result.shouldSwingHand())player.swingHand(Hand.MAIN_HAND);
+            if(dispatched&&result.isAccepted()&&target!=null&&!player.isCreative()&&client.getServer()==null
+                &&beforeItem instanceof BlockItem&&selected==player.getInventory().selectedSlot){
+                var after=player.getMainHandStack();
+                if(after.isEmpty()||after.isOf(beforeItem))
+                    transfers.consumed(selected,beforeItem,beforeCount,after.getCount(),materialTick);
+            }
             return result.isAccepted()?Outcome.SENT:fail(client.getServer()!=null?Outcome.RETRY:Outcome.UNSUPPORTED,PrinterReason.of(PrinterReason.Id.REJECTED,"放置未接受"));
         }finally{
             player.setYaw(oldYaw);player.setPitch(oldPitch);player.input.sneaking=oldSneak;

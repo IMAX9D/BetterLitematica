@@ -33,6 +33,7 @@ abstract class MenuScreen extends Screen {
     private static final String AUTHOR="@IMAX9D";
     MenuScreen(String title,String description,Screen parent,ProjectionController controller,boolean wide){super(Text.literal(title));this.description=description;this.parent=parent;this.controller=controller;this.wide=wide;sessionEpoch=controller.sessionEpoch();}
     @Override protected final void init(){
+        finishBadgePreview();
         cancelPreviewCapture();
         if(!presented){var previous=departed.get();motion.enter(previous!=null&&previous.previewControl()==null&&System.nanoTime()-departureTime<500_000_000L,previous!=null&&previous.parent==this);presented=true;}
         Item previousFocus=body.stream().filter(i->i.widget==getFocused()&&i.widget instanceof OverlayTextField).findFirst().orElse(null);
@@ -82,7 +83,25 @@ abstract class MenuScreen extends Screen {
     protected int statusColor(){return controller.actionError().isEmpty()?UiTheme.MUTED:UiTheme.ERROR;}
     protected void updateMenu(){}
 
-    protected ClickableWidget previewControl(){return null;}
+    private OverlayOpacitySlider positionSlider;
+    private boolean hudBeforePreview;
+    final void previewBadgePosition(OverlayOpacitySlider slider){
+        slider.previewCallbacks(()->{
+            if(positionSlider!=null)return;
+            hudBeforePreview=client.options.hudHidden;
+            client.options.hudHidden=true;
+            positionSlider=slider;
+        },this::finishBadgePreview);
+    }
+    private void finishBadgePreview(){
+        if(positionSlider==null)return;
+        var slider=positionSlider;
+        positionSlider=null;
+        client.options.hudHidden=hudBeforePreview;
+        setDragging(false);
+        slider.commitValue();
+    }
+    protected ClickableWidget previewControl(){return positionSlider;}
     protected final void hint(ClickableWidget control,String value){hints.put(control,value);}
     protected final int cellWidth(int columns){return (innerWidth-(columns-1)*8)/columns;}
     protected final int cellX(int column,int columns){return left+column*(cellWidth(columns)+8);}
@@ -186,23 +205,32 @@ abstract class MenuScreen extends Screen {
     }
     @Override public boolean mouseReleased(double x,double y,int button){
 
+        if(positionSlider!=null&&button==0){
+            var v=viewport();
+            try{positionSlider.mouseReleased(inputX(v,x),inputY(v,y),button);}
+            finally{finishBadgePreview();}
+            return true;
+        }
         if(previewCapture!=null){previewCapture.releaseDrag(button);if(!previewCapture.capturing()){previewCapture=null;setDragging(false);}return true;}
         var v=viewport();return super.mouseReleased(inputX(v,x),inputY(v,y),button);
     }
     @Override public void mouseMoved(double x,double y){var v=viewport();super.mouseMoved(inputX(v,x),inputY(v,y));}
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
         var v=viewport();checkPreviewCapture();
+        if(positionSlider!=null)return positionSlider.mouseDragged(inputX(v,x),inputY(v,y),button,v.deltaX(dx),v.deltaY(dy));
         if(previewCapture!=null){previewCapture.mouseDragged(inputX(v,x),inputY(v,y),button,v.deltaX(dx),v.deltaY(dy));return true;}
         return super.mouseDragged(inputX(v,x),inputY(v,y),button,v.deltaX(dx),v.deltaY(dy));
     }
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double amount){
+        if(positionSlider!=null)return true;
         var v=viewport();x=inputX(v,x);y=inputY(v,y);
         if(previewControl()==null)for(var item:body)if(item.widget instanceof BlueprintPreviewPanel panel&&panel.mouseScrolled(x,y,horizontal,amount))return true;
         if(previewCapture!=null)return true;
         if(x>=scrollLeft()&&x<=scrollRight()+8&&y>=scrollTop()&&y<bodyBottom&&maxScroll()>0){scroll-=Math.round(amount*26);position();return true;}return super.mouseScrolled(x,y,horizontal,amount);
     }
-    @Override public boolean keyPressed(int key,int scan,int modifiers){if(getFocused() instanceof OverlayList list&&list.keyPressed(key,scan,modifiers))return true;if(getFocused() instanceof VerificationList results&&results.keyPressed(key,scan,modifiers))return true;if(getFocused() instanceof MaterialGrid grid&&grid.keyPressed(key,scan,modifiers))return true;if(getFocused() instanceof BrowserGrid grid&&grid.keyPressed(key,scan,modifiers))return true;if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN||key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP){scroll+=(key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN?1:-1)*Math.max(26,bodyBottom-bodyTop-26);position();return true;}return super.keyPressed(key,scan,modifiers);}
+    @Override public boolean keyPressed(int key,int scan,int modifiers){if(positionSlider!=null){if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE)finishBadgePreview();return true;}if(getFocused() instanceof OverlayList list&&list.keyPressed(key,scan,modifiers))return true;if(getFocused() instanceof VerificationList results&&results.keyPressed(key,scan,modifiers))return true;if(getFocused() instanceof MaterialGrid grid&&grid.keyPressed(key,scan,modifiers))return true;if(getFocused() instanceof BrowserGrid grid&&grid.keyPressed(key,scan,modifiers))return true;if(key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN||key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP){scroll+=(key==org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN?1:-1)*Math.max(26,bodyBottom-bodyTop-26);position();return true;}return super.keyPressed(key,scan,modifiers);}
     @Override public void tick(){
+        if(positionSlider!=null&&!client.isWindowFocused())finishBadgePreview();
         if(sessionEpoch!=controller.sessionEpoch()){client.setScreen(null);return;}checkPreviewCapture();if(getFocused()!=null&&!children().contains(getFocused()))setFocused(null);updateMenu();
 
         if(pendingFocus!=null){var requested=pendingFocus;pendingFocus=null;if(children().contains(requested))setFocused(requested);}
@@ -227,6 +255,7 @@ abstract class MenuScreen extends Screen {
         }
         try{
             if(preview!=null){
+                if(positionSlider!=null)BetterLitematicaClient.previewBadgePosition(ui,controller,v);
                 if(preview instanceof OverlayOpacitySlider){double l=preview.getX()-8,t=preview.getY()-6,r=preview.getX()+preview.getWidth()+8,b=preview.getY()+preview.getHeight()+6;ui.roundRect(l,t,r,b,UiTheme.CARD_RADIUS,UiTheme.OVERLAY_PANEL);ui.roundFrame(l,t,r,b,UiTheme.CARD_RADIUS,UiTheme.BORDER);}
                 preview.render(ctx,x,y,delta);
             }else{ui.effect(animatedX,animatedY,frame.alpha());renderCanvas(ctx,x,y,delta,ui);}
@@ -313,7 +342,7 @@ abstract class MenuScreen extends Screen {
         ui.roundRect(l,t,r,b,UiTheme.BUTTON_RADIUS,UiTheme.INPUT);ui.roundFrame(l,t,r,b,UiTheme.BUTTON_RADIUS,field.isFocused()?UiTheme.ACCENT:UiTheme.BORDER);
     }
     @Override public void close(){if(draftDirty()&&!discardDraft){discardDraft=true;return;}discardDraft=false;client.setScreen(parent);}
-    @Override public void removed(){cancelPreviewCapture();presented=false;departed=new java.lang.ref.WeakReference<>(this);departureTime=System.nanoTime();super.removed();}
+    @Override public void removed(){finishBadgePreview();cancelPreviewCapture();presented=false;departed=new java.lang.ref.WeakReference<>(this);departureTime=System.nanoTime();super.removed();}
     @Override public boolean shouldPause(){return false;}
     enum Look { STANDARD, PRIMARY, ACCENT, GHOST, TAB, TAB_SELECTED }
     static final class MenuButton extends ButtonWidget {

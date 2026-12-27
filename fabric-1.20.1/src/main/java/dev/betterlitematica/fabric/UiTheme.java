@@ -20,6 +20,9 @@ final class UiTheme {
     static int BORDER, BORDER_STRONG, DIVIDER, TRACK, THUMB, SHEEN;
     static int TEXT, SECONDARY, MUTED, DISABLED, DISABLED_TEXT;
     static int ACCENT, ACCENT_HOVER, FOCUS, ON_ACCENT, ACCENT_SOFT, SELECTION, RING;
+    // World overlays need a contrast keyline against both sky and dark terrain.
+    static final int NAV_INK=0xff131922, NAV_GOLD=0xffffd465, NAV_READY=0xff55efc9,
+        NAV_ERROR=0xffff6767, NAV_MISSING=0xffff963c, NAV_UNKNOWN=0xfff6fafc;
     static int WARNING, SUCCESS, ERROR;
     static boolean DARK;
 

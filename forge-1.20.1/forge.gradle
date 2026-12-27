@@ -1,0 +1,152 @@
+import java.security.MessageDigest
+
+// Forge uses the reviewed 1.20.1 source overlay. Loom supplies the compile-time
+// Yarn game API, never a Fabric loader, runtime dependency, or nested game JAR.
+def port = rootProject.file('forge-1.20.1')
+def home = providers.gradleProperty('forgeHome').orElse(providers.environmentVariable('FORGE_HOME'))
+if(!home.present) throw new GradleException('Set -PforgeHome=<Minecraft directory containing libraries and versions>')
+def installation = rootProject.file(home.get())
+def forgeVersion = providers.gradleProperty('forgeVersion').getOrElse('47.4.28')
+if (!(forgeVersion ==~ /47\.[0-9]+\.[0-9]+/) || forgeVersion.tokenize('.')[1].toInteger() < 2) throw new GradleException('Expected Forge 47.2.0 or newer for 1.20.1')
+def ver = "1.20.1-$forgeVersion"
+def libraries = new File(installation,'libraries')
+def srg = new File(libraries,'de/oceanlabs/mcp/mcp_config/1.20.1-20230612.114412/mcp_config-1.20.1-20230612.114412-mappings-merged.txt')
+def universal = new File(libraries,"net/minecraftforge/forge/$ver/forge-$ver-universal.jar")
+for (def dep : [universal,srg]) if(!dep.isFile()) throw new GradleException("Missing Forge installation file: $dep")
+def work = layout.buildDirectory.dir('forge')
+def yarnFile = providers.provider { project.loom.mappingConfiguration.tinyMappings.toFile() }
+def tools = configurations.create('forgeMappingTools') { canBeConsumed = false; canBeResolved = true }
+dependencies.add(tools.name,'net.fabricmc:tiny-remapper:0.14.0')
+['asm','asm-util','asm-tree','asm-commons','asm-analysis'].each { dependencies.add(tools.name,"org.ow2.asm:$it:9.10.1") }
+dependencies.add(tools.name,'net.fabricmc:mapping-io:0.8.0')
+def toolClasses = work.map { it.dir('tools') }
+def compileTools = tasks.register('forgeTools',JavaCompile) {
+    source = fileTree(new File(port,'tools')) { include '**/*.java' }
+    classpath = tools
+    destinationDirectory = toolClasses
+    options.compilerArgs.add('-proc:none')
+}
+def mapped = work.map { it.file('forge-api-named.jar') }
+def prepareApi=tasks.register('forgeApi',JavaExec) {
+    dependsOn compileTools
+    classpath = files(toolClasses,tools)
+    mainClass='ForgeMappings'
+    inputs.files(universal,srg,yarnFile)
+    outputs.file(mapped)
+    doFirst { args 'api',yarnFile.get(),srg,universal,mapped.get().asFile }
+}
+
+def base = tasks.named('prepareAdapterSources')
+def overlay = new File(port,'src/main/java')
+def sourceDir = work.map { it.dir('sources') }
+def sourceLimits = 'dev/betterlitematica/io/SchematicReadLimits'
+def prepareSources = tasks.register('forgeSources',Sync) {
+    dependsOn base
+    from(base) {
+        exclude { f -> !f.directory && new File(overlay,f.relativePath.pathString).isFile() }
+        filteringCharset = 'UTF-8'
+        filter { String line ->
+            line.replace('net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext','dev.betterlitematica.fabric.WorldRenderContext')
+                .replace('net.fabricmc.loader.api.FabricLoader','dev.betterlitematica.fabric.ForgePlatform')
+                .replace('FabricLoader.getInstance()', 'ForgePlatform.getInstance()')
+                .replace('net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register','ForgePlatform.serverTick')
+                .replace('net.fabricmc.fabric.api.networking.v1.PacketByteBufs','dev.betterlitematica.team.ForgeBuffers')
+                .replace('PacketByteBufs.create()', 'ForgeBuffers.create()')
+                .replace('net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking','dev.betterlitematica.fabric.ForgeChannels')
+                .replace('ClientPlayNetworking.', 'ForgeChannels.')
+        }
+    }
+    // The otherwise loader-independent reader has a reflective config-dir fallback.
+    from(rootProject.file('blueprint-io/src/main/java')) {
+        include sourceLimits+'.java'
+        filteringCharset = 'UTF-8'
+        filter { String line -> line.replace('net.fabricmc.loader.api.FabricLoader','dev.betterlitematica.fabric.ForgePlatform') }
+    }
+    from overlay
+    into sourceDir
+    doLast {
+        fileTree(sourceDir).matching { include '**/*.java' }.each { file ->
+            if(file.getText('UTF-8').contains('net.fabricmc.')) throw new GradleException("Unported API: $file")
+        }
+    }
+}
+def forgeLibs=fileTree(libraries) {
+    include "net/minecraftforge/fmlcore/$ver/*.jar", "net/minecraftforge/fmlloader/$ver/*.jar",
+        "net/minecraftforge/javafmllanguage/$ver/*.jar", "net/minecraftforge/eventbus/*/*.jar",
+        'net/minecraftforge/mergetool/*/*-api.jar','net/minecraftforge/forgespi/*/*.jar',
+        'org/apache/maven/maven-artifact/*/*.jar','cpw/mods/modlauncher/*/*.jar','cpw/mods/securejarhandler/*/*.jar','org/spongepowered/mixin/0.8.5/*.jar'
+}
+def module=sourceSets.create('forge') {
+    java.setSrcDirs([sourceDir])
+    compileClasspath = files(mapped,forgeLibs,sourceSets.main.compileClasspath)
+}
+def compileMod=tasks.named('compileForgeJava') {
+    dependsOn prepareSources,prepareApi
+    options.compilerArgs.add('-proc:none')
+}
+def aw=rootProject.file('fabric-1.20.1/src/main/resources/betterlitematica.accesswidener')
+def mixins=rootProject.file('fabric-1.20.1/src/main/resources/betterlitematica.mixins.json')
+def at=work.map { it.file('META-INF/accesstransformer.cfg') }
+def classes=work.map { it.file('classes-srg.jar') }
+def production=tasks.register('forgeRemap',JavaExec) {
+    dependsOn compileMod,compileTools
+    classpath=files(toolClasses,tools)
+    mainClass='ForgeMappings'
+    inputs.files(module.output.classesDirs,srg,yarnFile,aw)
+    inputs.files(module.compileClasspath).withPropertyName('gameSymbols')
+    outputs.files(classes,at)
+    doFirst {
+        args 'mod',yarnFile.get(),srg,compileMod.get().destinationDirectory.get().asFile,classes.get().asFile,aw,at.get().asFile
+        args module.compileClasspath.files.findAll { it.isFile() && (it.name.startsWith('minecraft-') || it.name.startsWith('forge-api-')) }
+    }
+}
+def extras = configurations.create('forgeExtras') { canBeConsumed=false;canBeResolved=true;transitive=false }
+if(providers.gradleProperty('forgeExtras').isPresent()) {
+    dependencies.add(extras.name,files(rootProject.file(providers.gradleProperty('forgeExtras').get())))
+} else {
+    dependencies.add(extras.name,'io.github.llamalad7:mixinextras-forge:0.5.0')
+}
+tasks.register('forgeJar',Jar) {
+    group='build'
+    description='Build native Minecraft 1.20.1 Forge client and optional in-server collaboration.'
+    dependsOn production,tasks.named('constructionTest')
+    destinationDirectory = work.map { it.dir('libs') }
+    archiveBaseName='betterlitematica-forge-1.20.1'
+    includeEmptyDirs=false
+    manifest.attributes('MixinConfigs':'betterlitematica.mixins.json,betterlitematica.placement.mixins.json','Implementation-Version':project.version.toString())
+    from({zipTree(classes.get().asFile)})
+    ['core','blueprint-io','runtime'].each { name ->
+        from(project(":$name").sourceSets.main.output) { exclude sourceLimits+'.class' }
+    }
+    from(rootProject.file('fabric-1.20.1/src/main/resources')) { include 'assets/**' }
+    from(rootProject.file('fabric-common/src/main/resources/betterlitematica.placement.mixins.json'))
+    from(mixins) {
+        filter { String line -> line.contains('"required": true') ? line + '\n  "minVersion": "0.8.5",' : line }
+    }
+    from(extras) { into 'META-INF/jarjar'; rename { 'mixinextras-forge-0.5.0.jar' } }
+    doFirst {
+        def hash=MessageDigest.getInstance("SHA-256").digest(extras.singleFile.bytes).encodeHex().toString()
+        if(hash!='12eed47509e3733a59135a52edd8a90807332248d292b7f1668afd42407ca01d')throw new GradleException("MixinExtras Forge SHA-256 mismatch")
+    }
+    from(at) { into 'META-INF' }
+    from(new File(port,'src/main/resources')) {
+        filesMatching('META-INF/mods.toml') { expand(version:project.version.toString()) }
+    }
+    duplicatesStrategy=DuplicatesStrategy.FAIL
+}
+
+def clientPatch = new File(libraries,"net/minecraftforge/forge/$ver/forge-$ver-client.jar")
+def minecraftSrg = new File(libraries,'net/minecraft/client/1.20.1-20230612.114412/client-1.20.1-20230612.114412-srg.jar')
+def forgeJarFile = tasks.named('forgeJar', Jar).flatMap { it.archiveFile }
+tasks.register('forgeCheck', JavaExec) {
+    group='verification'
+    description='Build and check the native JAR against an installed Forge client.'
+    dependsOn compileTools, tasks.named('forgeJar')
+    classpath=files(toolClasses, tools)
+    mainClass='ForgeChecks'
+    inputs.files(forgeJarFile,clientPatch,minecraftSrg,universal,forgeLibs)
+    doFirst {
+        args forgeJarFile.get().asFile,clientPatch,minecraftSrg,universal
+        args forgeLibs.files
+    }
+}

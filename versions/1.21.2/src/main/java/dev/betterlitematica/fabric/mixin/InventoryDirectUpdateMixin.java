@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ClientPlayNetworkHandler.class)
 abstract class InventoryDirectUpdateMixin {
     @Inject(method="onSetPlayerInventory",at=@At("TAIL"))
-    private void playerInventory(SetPlayerInventoryS2CPacket packet,CallbackInfo ci){InventoryReceipts.player(packet.slot());BetterLitematicaClient.containerPlayer(packet.slot(),packet.contents());}
+    private void playerInventory(SetPlayerInventoryS2CPacket packet,CallbackInfo ci){InventoryReceipts.player(packet.slot(),packet.contents());BetterLitematicaClient.containerPlayer(packet.slot(),packet.contents());}
     @Inject(method="onSetCursorItem",at=@At("TAIL"))
     private void cursor(SetCursorItemS2CPacket packet,CallbackInfo ci){BetterLitematicaClient.containerCursor(packet.contents());}
 }

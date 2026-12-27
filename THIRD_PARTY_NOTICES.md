@@ -16,3 +16,7 @@ review.24 的 `TerrainRegions`、`TerrainBuffer`、`TerrainUploadQueue`、`Terra
 ## 拼音数据
 
 拼音数据的来源及许可保留在各版本资源目录的 `pinyin-LICENSE.txt`，随模组离线提供。
+
+## MixinExtras
+
+Forge 1.20.1 版通过 Forge JarJar 内置 `io.github.llamalad7:mixinextras-forge:0.5.0`。作者为 LlamaLad7，使用 MIT 许可。完整的版权与许可文本位于内嵌 JAR 的 `LICENSE_MixinExtras`。
