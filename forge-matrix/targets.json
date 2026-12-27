@@ -1,0 +1,118 @@
+{
+  "1.18.1": {
+    "forge": "39.1.2",
+    "installerSha256": "ed75284affe9bd744e6ecc7d5cf6699b66f727fa892a8b591586271a7cf47059"
+  },
+  "1.18.2": {
+    "forge": "40.3.12",
+    "installerSha256": "dcff493f6c2212bdf6ae087f98029cd317a79759ab1009dce23e63e7dba0e216"
+  },
+  "1.19": {
+    "forge": "41.1.0",
+    "installerSha256": "4251a8c7f44278ab9756adc98097dc9d9f5900c83908da08ebe6484a31dbaa2a"
+  },
+  "1.19.1": {
+    "forge": "42.0.9",
+    "installerSha256": "0ad719a832b71c3cf1381f1413a28fb99c6a61109fd17d131c443bb2634cfc87"
+  },
+  "1.19.2": {
+    "forge": "43.5.2",
+    "installerSha256": "cee6837e368a579e10b6c9677a29e789b5a7e424ea6143996e1c8794d0b01cf1"
+  },
+  "1.19.3": {
+    "forge": "44.1.23",
+    "installerSha256": "3d9df7302958414b8bd52af8f52f486652e3f5be877e4a881d7c0ea6f968ae56"
+  },
+  "1.19.4": {
+    "forge": "45.4.5",
+    "installerSha256": "1b4475d6ece01e7242855504fbe0fe37ac79efd7b3281bf42b8dcf390d421f35"
+  },
+  "1.20": {
+    "forge": "46.0.14",
+    "installerSha256": "9357a3ebdc113e39a535d47c5300dbcca943261a12ddda4861949e1e88d785d6"
+  },
+  "1.20.1": {
+    "forge": "47.4.32",
+    "installerSha256": "bb9c8b89d6ec14ada5b9c7bd46c9465f6cda655e6dac5a9dd4ebf0d53d0c88c3"
+  },
+  "1.20.2": {
+    "forge": "48.1.0",
+    "installerSha256": "10c3f124c8c6b9c2550e0003ebf014c8d24f8ef6b4b9d76fd4619cdc6013eef6"
+  },
+  "1.20.3": {
+    "forge": "49.0.2",
+    "installerSha256": "8c6e5fcb9181259d0354bc555a13e09b212df0a5f33b2c06eb73a4cad74e6d9f"
+  },
+  "1.20.4": {
+    "forge": "49.2.13",
+    "installerSha256": "d85b979476eabfd31aa7e2f5a059ee9fff7f49422f2f081279c0109ea46680ab"
+  },
+  "1.20.6": {
+    "forge": "50.2.17",
+    "installerSha256": "97acf2ee246c188baa72bdf5dfa219b6694cee9fd60665c613bf6a13aef9cf43"
+  },
+  "1.21": {
+    "forge": "51.0.33",
+    "installerSha256": "e59cbc05af015b2e6c083703a60f931b88e931f14cc9c97c401d4f72fc14e1ec"
+  },
+  "1.21.1": {
+    "forge": "52.1.22",
+    "installerSha256": "c7bfd275c0e40c77929f1f8785245513d0faf6d03b729f4561977be4625950fa"
+  },
+  "1.21.3": {
+    "forge": "53.1.16",
+    "installerSha256": "bacc5912ead42894a2e3edc67268c78f3860b1808df6456ce78e55a4667c0b1c"
+  },
+  "1.21.4": {
+    "forge": "54.1.22",
+    "installerSha256": "76c9f602faa3bfbfbb95a6041fbee23c7254f54749879ce4c821cbe1d662baa3"
+  },
+  "1.21.5": {
+    "forge": "55.1.18",
+    "installerSha256": "a0ade41f4f385964fcd08f7096f35a1cba6f02256b9fa7d4f8ff43221de3a7d7"
+  },
+  "1.21.6": {
+    "forge": "56.0.9",
+    "installerSha256": "1d79255c2d19773ade4cf6d6830eb058a8d5001dc88d23b4b4e1d94b148c5775"
+  },
+  "1.21.7": {
+    "forge": "57.0.3",
+    "installerSha256": "1ec5c4ed8a5d5fdaab187bf21ccc28c516e1e5982480b169e73c09fece87f8f0"
+  },
+  "1.21.8": {
+    "forge": "58.1.26",
+    "installerSha256": "e92b34554557b78030fb6a50164a523f93bc5a269f5408ae4dffa199eed7dfad"
+  },
+  "1.21.9": {
+    "forge": "59.0.5",
+    "installerSha256": "ba5d667c645d6de1f6b53a6d9cc9d2c07de6a84e2bc25110828fe50440cd2899"
+  },
+  "1.21.10": {
+    "forge": "60.1.18",
+    "installerSha256": "d13ecd5801859e50cfe5cf9419bb283cf3d87b94ad9d7da65e66e886a5286acf"
+  },
+  "1.21.11": {
+    "forge": "61.2.6",
+    "installerSha256": "f02cb46e0fff3d4a5ae6ee573880bff07b0f38e48438cea431af2fc00c082319"
+  },
+  "26.1": {
+    "forge": "62.0.9",
+    "installerSha256": "b18b0fd7a28d2b20a6f623c0bc904a811d7def110b3aa81676e533c3b66c05af"
+  },
+  "26.1.1": {
+    "forge": "63.0.2",
+    "installerSha256": "e45a722454f83c1251dca0f88518a0a8370fac95c1628ff1171519978ee6dabf"
+  },
+  "26.1.2": {
+    "forge": "64.1.8",
+    "installerSha256": "494168755de4fe490380cf60d8d106e9648aa6614959cd126fd3aec3bbc7f3f1"
+  },
+  "26.2": {
+    "forge": "65.1.10",
+    "installerSha256": "ec23df823accf693d0d45f48758ccc3ececf347ae6793538fa9ca7acd663caa1"
+  },
+  "26.3": {
+    "forge": "66.1.13",
+    "installerSha256": "91af9b5aa5d1a7a92aff0d2ea6a29e9a3257bcf3b095019cfb0c72e615231645"
+  }
+}

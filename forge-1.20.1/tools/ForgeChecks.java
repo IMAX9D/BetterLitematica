@@ -13,6 +13,55 @@ public final class ForgeChecks {
     private final Map<String,Api> types=new HashMap<>();
     private final Set<String> missing=new TreeSet<>(), checked=new HashSet<>();
     private int classes;
+    private int maximum=Opcodes.V17;
+    private boolean matrix;
+
+    // Index the runtime names without creating or redistributing a game JAR.
+    private void vanilla(String jarFile,String mapping)throws IOException{
+        var names=new HashMap<String,String>();
+        var members=new HashMap<String,String>();
+        if(!"-".equals(mapping))try(var lines=java.nio.file.Files.newBufferedReader(java.nio.file.Path.of(mapping))){
+            String owner=null;
+            for(String line;(line=lines.readLine())!=null;){
+                if(line.isBlank())continue;
+                String[] fields=line.strip().split(" ");
+                if(!line.startsWith("\t")){
+                    owner=fields[0];names.put(owner,fields[1]);
+                }else members.put(owner+" "+fields[0]+(fields.length==3?fields[1]:""),fields[fields.length-1]);
+            }
+        }
+        var remap=new org.objectweb.asm.commons.Remapper(){
+            @Override public String map(String type){return names.getOrDefault(type,type);}
+            @Override public String mapFieldName(String owner,String name,String desc){return members.getOrDefault(owner+" "+name,name);}
+            @Override public String mapMethodName(String owner,String name,String desc){return members.getOrDefault(owner+" "+name+desc,name);}
+        };
+        try(var jar=new JarFile(jarFile)){
+            var entries=jar.entries();
+            while(entries.hasMoreElements()){
+                var e=entries.nextElement();
+                if(!e.getName().endsWith(".class"))continue;
+                try(var input=jar.getInputStream(e)){
+                    var r=new ClassReader(input);
+                    var owner=r.getClassName();
+                    String runtime=remap.map(owner);
+                    if(!game(runtime)||types.containsKey(runtime))continue;
+                    var parents=new ArrayList<String>();
+                    if(r.getSuperName()!=null)parents.add(remap.map(r.getSuperName()));
+                    for(String it:r.getInterfaces())parents.add(remap.map(it));
+                    var indexed=new Api(new HashSet<>(),parents);
+                    types.put(runtime,indexed);
+                    r.accept(new ClassVisitor(Opcodes.ASM9){
+                        @Override public FieldVisitor visitField(int a,String n,String d,String s,Object value){
+                            indexed.members.add(remap.mapFieldName(owner,n,d)+remap.mapDesc(d));return null;
+                        }
+                        @Override public MethodVisitor visitMethod(int a,String n,String d,String s,String[] exceptions){
+                            indexed.members.add(remap.mapMethodName(owner,n,d)+remap.mapMethodDesc(d));return null;
+                        }
+                    },ClassReader.SKIP_CODE|ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);
+                }
+            }
+        }
+    }
 
     private static boolean game(String owner) {
         return owner.startsWith("net/minecraft/") || owner.startsWith("net/minecraftforge/") ||
@@ -54,7 +103,7 @@ public final class ForgeChecks {
         var reader=new ClassReader(bytes);
         var source=reader.getClassName();
         var constants=new String(bytes,StandardCharsets.ISO_8859_1);
-        if(reader.readUnsignedShort(6)>Opcodes.V17 || !source.startsWith("dev/betterlitematica/") ||
+        if(reader.readUnsignedShort(6)>maximum || !source.startsWith("dev/betterlitematica/") ||
             constants.contains("net/fabricmc/") || constants.contains("net.fabricmc."))
             throw new IllegalStateException("Unexpected class, Java level or Fabric dependency: "+source);
         classes++;
@@ -82,7 +131,7 @@ public final class ForgeChecks {
 
     private void read(String path,boolean mod)throws IOException {
         try(JarFile jar=new JarFile(path)) {
-            if(mod) {
+            if(mod&&!matrix) {
                 for(String entry:List.of("META-INF/mods.toml","META-INF/accesstransformer.cfg",
                         "META-INF/jarjar/metadata.json","META-INF/jarjar/mixinextras-forge-0.5.0.jar",
                         "betterlitematica.mixins.json","pack.mcmeta","dev/betterlitematica/fabric/ForgeEntry.class",
@@ -100,7 +149,7 @@ public final class ForgeChecks {
                 var name=entry.getName();
                 if(!name.endsWith(".class") || !mod && (!game(name)||types.containsKey(name.substring(0,name.length()-6))))continue;
                 try(var in=jar.getInputStream(entry)) {
-                    if(mod)inspect(in.readAllBytes());
+                    if(mod){if(name.startsWith("dev/betterlitematica/"))inspect(in.readAllBytes());}
                     else index(new ClassReader(in));
                 }
             }
@@ -109,7 +158,12 @@ public final class ForgeChecks {
 
     public static void main(String[] args)throws IOException {
         var audit=new ForgeChecks();
-        for(int i=1;i<args.length;i++)audit.read(args[i],false);
+        audit.matrix=args.length>1&&args[1].equals("--matrix");
+        if(audit.matrix){
+            audit.maximum=44+Integer.parseInt(args[2]);
+            for(int i=5;i<args.length;i++)audit.read(args[i],false);
+            audit.vanilla(args[3],args[4]);
+        }else for(int i=1;i<args.length;i++)audit.read(args[i],false);
         audit.read(args[0],true);
         if(!audit.missing.isEmpty())throw new IOException("Missing game symbols:\n"+String.join("\n",audit.missing));
         System.out.printf("Forge checks passed: %d classes, %d distinct game references%n",audit.classes,audit.checked.size());

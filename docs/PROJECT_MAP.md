@@ -6,6 +6,7 @@
 | blueprint-io/ | NBT、投影格式、预览和磁盘缓存 |
 | runtime/ | 后台加载、文件对话框、校验记录、图标和持久化 |
 | fabric-1.20.1/ | Yarn 系列客户端基础目录 |
+| forge-matrix/ | Forge 版本清单、共享源码适配、映射与打包检查 |
 | forge-1.20.1/ | Forge 原生事件、渲染、联机适配、映射和成品检查 |
 | fabric-official/ | 使用官方映射的客户端与渲染资源 |
 | versions/ | 各游戏版本的适配文件，按 targets.json 中的顺序覆盖基础目录 |
@@ -20,19 +21,21 @@
 ./scripts/build.ps1 :fabric-1.20.1:constructionTest
 ```
 
-Forge 构建、依赖和成品验证见 [Forge 1.20.1](Forge-1.20.1.md#从源码构建)。下述批量构建只覆盖 Fabric。
+Forge 构建、依赖和成品验证见 [Forge 全版本](Forge.md#从源码构建)。下述批量构建只覆盖 Fabric。
 
 Fabric 1.20.1 客户端产物位于 `fabric-1.20.1/build/libs/`，协作组件位于 `fabric-1.20.1/build/server/`。其他版本可将任务中的版本号替换为 [targets.json](../targets.json) 中的目标，产物在各自模块的 `build/libs/`。全版本构建命令为 `./scripts/build.ps1 -AllVersions` 或 `bash scripts/build.sh --all`。
 
 ### 只保留一个全版本包
 
-使用 Python 3.9+ 和 JDK 25，默认只打包 Fabric。加上已安装的 Forge 路径可同时打包 Forge 1.20.1。
+使用 Python 3.9+ 和 JDK 25，默认只打包 Fabric。使用 `--forge-all` 可打包全部 29 个 Forge 目标。
 
 ```powershell
+python scripts/bundle.py --forge-all
+# 仅附加本地安装的 Forge 1.20.1 时使用下列命令
 python scripts/bundle.py --forge-home 'D:\MC\.minecraft' --forge-version 47.4.28
 ```
 
-可指定 `--output-dir`、`--offline` 和 `--mixin-extras`。脚本复用 Gradle 缓存，将中间文件放入本次专用临时目录。每个包检查版本、客户端或服务端入口类和 ZIP 完整性，随后写入带校验清单的压缩包。默认输出在 `build/distributions/`。失败不会替换上一个压缩包。单版本开发命令保持原样。
+可指定 `--output-dir`、`--offline` 和 `--mixin-extras`。脚本复用 Gradle 缓存，将中间文件放入本次专用临时目录。每个包检查版本、客户端或服务端入口类和 ZIP 完整性，随后写入带校验清单的压缩包。默认输出在 `build/distributions/`。失败不会替换上一个压缩包。单版本开发命令保持原样。离线构建需要提前备齐依赖。设置 `BL_FORGE_INPUTS` 可指定只读镜像目录，使用 `<游戏版本>/installer.jar`、`<游戏版本>/moj.txt`、`<游戏版本>/universal.jar` 和 `libs/<文件名>`。
 
 ## 施工计划与多人分工
 

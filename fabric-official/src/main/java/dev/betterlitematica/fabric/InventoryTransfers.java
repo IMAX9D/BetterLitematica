@@ -328,7 +328,12 @@ final class InventoryTransfers {
             int spare=spareSlot(reservedSlots);
             if(spare>=0)destination=spare;
         }
-        if(retainMaterials&&creativePick){
+        // Creative slot updates need not be echoed by a remote server. Apply
+        // the same local prediction as a vanilla creative pick for plain items.
+        // Exact stacks, survival swaps and protected slots keep their old checks.
+        boolean plainPick=source<0 && exact==null && !container && player.isCreative()
+            && client.gameMode.getPlayerMode().isCreative();
+        if(retainMaterials&&(creativePick||plainPick)){
             var picked=source>=9?inv.getItem(source):exact!=null?exact:new ItemStack(creativeItem);
             if(!client.getConnection().isFeatureEnabled(picked.getItem().requiredFeatures()))return Result.MISSING;
 

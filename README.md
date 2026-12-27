@@ -1,17 +1,17 @@
 # BetterLitematica
 
-Minecraft 的投影、校验和施工工具。支持 Fabric，1.20.1 也提供原生 Forge 版。按 **Z + X** 打开主菜单，加载建筑投影、调整摆放，再根据材料清单分层建造。
+Minecraft 的投影、校验和施工工具。提供 Fabric 和原生 Forge 两种版本。按 **Z + X** 打开主菜单，加载建筑投影、调整摆放，再根据材料清单分层建造。
 
-[Forge 1.20.1 安装与实测](docs/Forge-1.20.1.md) · [下载已发布版本](https://github.com/IMAX9D/BetterLitematica/releases) · [施工计划操作指南](docs/施工计划.md) · [版本清单](targets.json) · [源码与构建](docs/PROJECT_MAP.md)
+[Forge 版本与安装](docs/Forge.md) · [下载已发布版本](https://github.com/IMAX9D/BetterLitematica/releases) · [施工计划操作指南](docs/施工计划.md) · [版本清单](targets.json) · [源码与构建](docs/PROJECT_MAP.md)
 
-> **0.5.0 · 整图合作打印**
-> 两个人可以从同一面墙开始打印。加载并对齐同一份投影，打开 **施工计划 → 多人分工 → 合作打印**，看到队友名字后各自按 **Caps Lock**。支持 [31 个 Fabric 版本](targets.json) 和 Forge 1.20.1。
+> **0.5.1 · 整图合作打印**
+> 两个人可以从同一面墙开始打印。加载并对齐同一份投影，打开 **施工计划 → 多人分工 → 合作打印**，看到队友名字后各自按 **Caps Lock**。支持 [31 个 Fabric 版本](targets.json) 和 [29 个 Forge 版本](forge-matrix/targets.json)。
 
 ![生存模式施工导航，菱形指向待建方块，青绿色双箭头指向推荐站位](docs/images/guide.png)
 
 ## 安装
 
-1. 1.20.1 使用 Java 17。**Forge** 选择 47.2.0 以上的 47.x 版本和 `betterlitematica-forge-1.20.1-*.jar`，无需额外前置模组。**Fabric** 选择对应游戏版本的 Fabric Loader、Fabric API 和 Fabric 版 JAR。两个加载器的文件请分开安装。
+1. 按 [游戏版本清单](targets.json) 选择对应的 Java。**Fabric** 需要 Fabric Loader、Fabric API 与相同游戏版本的客户端包。**Forge** 只装匹配的 Forge 包，构建所用加载器见 [Forge 清单](forge-matrix/targets.json)。原有目标中 Minecraft 1.20.5 和 1.21.2 没有官方 Forge 发行版。
 2. 把对应的 **一个客户端 JAR** 放入游戏实例的 `mods`，先移出旧版同名模组。不要把整个下载压缩包放进去。
 3. 进入世界，按 **Z + X → 加载投影**。可以从实例的 `schematics` 目录选取文件，或用文件选择器导入。支持 `.litematic`、`.schem`、`.schematic` 和结构 `.nbt`。
 4. 在投影配置中调整位置、旋转和镜像。启用投影后，在主菜单左侧选中它。
@@ -35,7 +35,7 @@ Minecraft 的投影、校验和施工工具。支持 Fabric，1.20.1 也提供�
 
 **联机打印**　每台打印机提交附近的待建方块，服务器把重叠目标优先交给有料的队友。暂停或离开后，其他人可接手未完成的目标。加入合作不会自动开始打印或拆除。详见[打印与落点校验](docs/施工计划.md#联机打印与落点校验)。
 
-**安装协作组件**　局域网房主使用客户端包即可。独立 Fabric 服务器安装对应游戏版本的 `betterlitematica-crew-server-<游戏版本>-0.5.0.jar` 和 Fabric API。Forge 1.20.1 客户端与服务器共用同一个 Forge 包。普通服务器仍可通过「手动分区」和分工码协作。详见[多人施工](docs/施工计划.md#多人施工)。
+**安装协作组件**　局域网房主使用客户端包即可。独立 Fabric 服务器安装对应游戏版本的 `betterlitematica-crew-server-<游戏版本>-0.5.1.jar` 和 Fabric API。Forge 客户端与服务器共用同一个 Forge 包。普通服务器仍可通过「手动分区」和分工码协作。详见[多人施工](docs/施工计划.md#多人施工)。
 
 ## 默认快捷键
 
@@ -62,8 +62,8 @@ Minecraft 的投影、校验和施工工具。支持 Fabric，1.20.1 也提供�
 构建需要 JDK 25 或更新版本。脚本使用固定版本的 Gradle。Windows 下按所用加载器选择命令。
 
 ```powershell
-# 一次打包全版本，只保留一个 ZIP。省略 --forge-home 时只打包 Fabric。
-python scripts/bundle.py --forge-home 'D:\MC\.minecraft'
+# 全套客户端与协作组件，只保留一个 ZIP。省略 --forge-all 时只打包 Fabric。
+python scripts/bundle.py --forge-all
 
 # Forge，目录内需有已安装的 1.20.1 Forge 客户端运行库
 ./scripts/build-forge.ps1 -ForgeHome 'D:\MC\.minecraft'
@@ -73,7 +73,7 @@ python scripts/bundle.py --forge-home 'D:\MC\.minecraft'
 ./scripts/build.ps1 :fabric-1.20.1:constructionTest
 ```
 
-Forge 成品位于 `fabric-1.20.1/build/forge/libs/`，详见[构建说明](docs/Forge-1.20.1.md#从源码构建)。
+单独构建的 Forge 1.20.1 成品位于 `fabric-1.20.1/build/forge/libs/`，详见[构建说明](docs/Forge.md#从源码构建)。
 
 Fabric 在 Linux 或 macOS 可运行 `bash scripts/build.sh :fabric-1.20.1:build`。客户端在 `fabric-1.20.1/build/libs/`，可选协作服务端在 `fabric-1.20.1/build/server/`。批量构建与适配说明见[项目结构](docs/PROJECT_MAP.md)。
 

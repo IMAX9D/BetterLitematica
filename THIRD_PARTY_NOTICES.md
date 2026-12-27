@@ -19,4 +19,12 @@ review.24 的 `TerrainRegions`、`TerrainBuffer`、`TerrainUploadQueue`、`Terra
 
 ## MixinExtras
 
-Forge 1.20.1 版通过 Forge JarJar 内置 `io.github.llamalad7:mixinextras-forge:0.5.0`。作者为 LlamaLad7，使用 MIT 许可。完整的版权与许可文本位于内嵌 JAR 的 `LICENSE_MixinExtras`。
+Forge 版内置 LlamaLad7 的 `io.github.llamalad7:mixinextras-forge:0.5.0`，采用 MIT 许可。Forge 43 及以上通过 JarJar 加载，许可文件为内嵌 JAR 中的 `LICENSE_MixinExtras`。更早的加载器将其公共类与同名许可文件放在模组内。
+
+## JOML
+
+Minecraft 1.18.1 至 1.19.2 使用 `org.joml:joml:1.10.5`。JarJar 版本保留依赖包内的 `META-INF/LICENSE`，提前展开类的 Forge 版本保留 `LICENSE_JOML`。
+
+## Forge 构建依赖
+
+构建脚本从 Forge 官方安装器读取依赖清单，使用游戏映射转换方法名、字段和访问权限。发行包不包含游戏、安装器、Forge 本体或映射表。

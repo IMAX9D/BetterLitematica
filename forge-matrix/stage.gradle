@@ -1,0 +1,15 @@
+gradle.projectsEvaluated {
+ def r=gradle.rootProject
+ def all=r.tasks.register("stageMatrix")
+ r.subprojects.findAll{it.name.startsWith("fabric-")}.each {p->
+   def stage=p.tasks.register('stageForge') {
+     dependsOn p.tasks.named("prepareAdapterSources"),p.tasks.named("prepareAdapterResources"),r.project(":runtime").tasks.named("classes")
+     doLast {
+       def dir=p.layout.buildDirectory.get().asFile
+       new File(dir,'cp.txt').setText(p.sourceSets.main.compileClasspath.asPath, 'UTF-8')
+       if(p.minecraftTarget.mappingMode=='yarn')new File(dir,'mapping.txt').text=p.loom.mappingConfiguration.tinyMappings.toFile().absolutePath
+     }
+   }
+   all.configure{dependsOn stage}
+ }
+}

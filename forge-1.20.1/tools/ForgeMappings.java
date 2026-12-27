@@ -13,6 +13,7 @@ import java.util.jar.*;
  * mappings are redistributed. The same join supplies bytecode, Mixin and AT names. */
 public final class ForgeMappings {
     private final Map<String,String> classes=new HashMap<>(),members=new HashMap<>();
+    private final Map<String,String> obfToNamed=new HashMap<>();
     private final Map<String,String> namedToSrg=new HashMap<>(),srgToNamed=new HashMap<>();
     private final Map<String,String> atNames=new HashMap<>();
     private final MemoryMappingTree yarn=new MemoryMappingTree();
@@ -39,7 +40,7 @@ public final class ForgeMappings {
         for(var c:yarn.getClasses()){
             String from=c.getName(named),to=classes.get(c.getSrcName());
             if(from!=null && to!=null){
-                namedToSrg.put(from,to);srgToNamed.put(to,from);
+                obfToNamed.put(c.getSrcName(),from);namedToSrg.put(from,to);srgToNamed.put(to,from);
             }
         }
         if(namedToSrg.size()<5000)throw new IOException("Incomplete Forge class mapping");
@@ -50,6 +51,22 @@ public final class ForgeMappings {
     IMappingProvider names(boolean reverse){
         return out->{
             (reverse?srgToNamed:namedToSrg).forEach(out::acceptClass);
+            // Tiny omits some already-named members (notably RenderSystem on 1.18).
+            // Forge still gives those methods SRG names.
+            for(var entry:members.entrySet()){
+                String key=entry.getKey();
+                int split=key.indexOf(' '),args=key.indexOf('(');
+                if(args<=split)continue;
+                String owner=key.substring(0,split),name=key.substring(split+1,args);
+                if(!owner.startsWith("com/mojang/") || name.startsWith("<"))continue;
+                String desc=key.substring(args);
+                var cls=yarn.getClass(owner);
+                if(cls!=null && cls.getMethod(name,desc)!=null)continue;
+                String srg=classes.get(owner),dest=entry.getValue();
+                if(srg==null || name.equals(dest))continue;
+                if(reverse)out.acceptMethod(new IMappingProvider.Member(srg,dest,descriptor(desc,classes)),name);
+                else out.acceptMethod(new IMappingProvider.Member(owner,name,descriptor(desc,obfToNamed)),dest);
+            }
             for(var c:yarn.getClasses()){
                 String src=c.getSrcName(),owner=c.getName(named),srg=classes.get(src);
                 if(owner==null||srg==null)continue;

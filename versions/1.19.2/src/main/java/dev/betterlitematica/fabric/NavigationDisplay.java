@@ -17,7 +17,9 @@ final class NavigationDisplay {
     private final java.nio.FloatBuffer temp=java.nio.FloatBuffer.allocate(16);
     private final Matrix4f legacyModel=new Matrix4f();
     private Matrix4f convert(net.minecraft.util.math.Matrix4f src,Matrix4f out){
-        temp.clear();src.writeColumnMajor(temp);temp.rewind();return out.set(temp);
+        // JOML may read a FloatBuffer through its native address. This buffer
+        // is heap-backed, so pass the backing array explicitly.
+        temp.clear();src.writeColumnMajor(temp);return out.set(temp.array());
     }
     private final Vector4f clip=new Vector4f(),top=new Vector4f();
     private final Vector4f stand=new Vector4f();
