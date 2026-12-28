@@ -77,6 +77,9 @@ def client(t, s):
         "ForgeClientHooks.hud(",
         s,
     )
+    if t.major >= 67:
+        # Starting in 26.4 the HUD extractor carries the delta tracker itself.
+        s = s.replace("ForgeClientHooks.hud(context->", "ForgeClientHooks.hud((context,delta)->")
     s = re.sub(r"WorldRenderEvents\.(\w+)\.register\(", r"ForgeWorldHooks.\1(", s)
     s = re.sub(
         r"net\.fabricmc\.fabric\.api\.client\.rendering\.v1\.level\.LevelRenderEvents\.(\w+)\.register\(",
@@ -209,6 +212,25 @@ public final class ForgeClientHooks {{
 """,
         ),
     )
+    # These SecureModules builds use a shared, interruptible ZipFileSystem.
+    # Interrupting a sound buffer read can close the Minecraft JAR for every
+    # class loader. The executor has already set its volatile shutdown flag
+    # and waits with LockSupport.park(). Wake it without interrupting I/O.
+    # Leave join() and the caller's interrupt restoration (ordinal 1) intact.
+    affected = {"securemodules-2.2.7.jar", "securemodules-2.2.19.jar", "securemodules-2.2.21.jar"}
+    if any(p.name in affected for p in t.libs):
+        inject(
+            "ForgeSoundShutdownMixin",
+            mixin(
+                "net.minecraft.client.sound.SoundExecutor",
+                """
+    @Redirect(method="STOP", at=@At(value="INVOKE", target="Ljava/lang/Thread;interrupt()V", ordinal=0))
+    private void betterlitematica$wakeSoundWorker(Thread worker){
+        java.util.concurrent.locks.LockSupport.unpark(worker);
+    }
+""".replace("STOP", "stop" if api >= 59 else "restart"),
+            ),
+        )
     inject(
         "ForgeHudMixin",
         mixin(

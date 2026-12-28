@@ -114,5 +114,13 @@
   "26.3": {
     "forge": "66.1.13",
     "installerSha256": "91af9b5aa5d1a7a92aff0d2ea6a29e9a3257bcf3b095019cfb0c72e615231645"
+  },
+  "26.4": {
+    "forge": "67.0.8",
+    "installerSha256": "587152abb812e3e79e5afcfc5cf427ffeec39f60a338ef5b3588327a977eccbb"
+  },
+  "26.4.1": {
+    "forge": "68.0.2",
+    "installerSha256": "9a789a9b950ba20b86dfd74e2d3e064206cd5be2f91bf801db9e7bbe411f7712"
   }
 }

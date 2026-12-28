@@ -1,0 +1,73 @@
+// Apply small API renames to the shared sources after resolving the overlays.
+// Keep the full menu, editor and projection implementations in one place.
+tasks.named('prepareAdapterSources', Sync) {
+    doLast {
+        def adapt = { String name, Map<String, String> changes ->
+            def file = new File(destinationDir, "dev/betterlitematica/fabric/${name}.java")
+            def source = file.getText('UTF-8')
+            changes.each { before, after ->
+                if (!source.contains(before)) throw new GradleException("Missing 26.4 API in ${name}: $before")
+                source = source.replace(before, after)
+            }
+            file.setText(source, 'UTF-8')
+        }
+
+        ['ProjectionBuffer','ProjectionGpuMesh'].each { name ->
+            adapt(name, ['com.mojang.renderpearl.api.vertex.VertexFormat': 'com.mojang.blaze3d.vertex.VertexFormat'])
+        }
+        adapt('ProjectionShaders', ['import com.mojang.renderpearl.api.vertex.VertexFormat;': 'import com.mojang.blaze3d.pipeline.RenderPipeline;'])
+        ['UiMeshState','UiSpanState'].each { name ->
+            adapt(name, [
+                'import com.mojang.renderpearl.api.pipeline.RenderPipeline;': '',
+                'net.minecraft.client.renderer.RenderPipelines': 'net.minecraft.client.gui.GuiPipeline',
+                'RenderPipeline pipeline(){return RenderPipelines.GUI;': 'GuiPipeline pipeline(){return GuiPipeline.DEFAULT;'
+            ])
+        }
+        adapt('IndependentUi', [
+            'net.minecraft.client.renderer.RenderPipelines': 'net.minecraft.client.gui.GuiPipeline',
+            'RenderPipelines.GUI_TEXTURED': 'GuiPipeline.TEXTURED'
+        ])
+        adapt('MenuScreen', [
+            'public void extractBackground(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float delta)': 'public void extractBackground(GuiGraphicsExtractor graphics)',
+            'item.widget.visible=item.widget.getY()>=(moving?scrollTop():bodyTop)&&item.widget.getY()+item.widget.getHeight()<=bodyBottom;': 'item.widget.setVisible(item.widget.getY()>=(moving?scrollTop():bodyTop)&&item.widget.getY()+item.widget.getHeight()<=bodyBottom);',
+            'item.widget.visible': 'item.widget.isVisible()',
+            'entry.getKey().visible': 'entry.getKey().isVisible()',
+            'v.localPixelX(minecraft.mouseHandler.xpos()*v.pixelWidth()/Math.max(1,window.getScreenWidth()))': 'v.inputX(minecraft.mouseHandler.getScaledXPos(window))',
+            'v.localPixelY(minecraft.mouseHandler.ypos()*v.pixelHeight()/Math.max(1,window.getScreenHeight()))': 'v.inputY(minecraft.mouseHandler.getScaledYPos(window))',
+            'preview.extractRenderState(ctx,x,y,delta)': 'UiEvents.draw(preview,ctx,x,y)',
+            'item.widget.extractRenderState(ctx,mouseX,mouseY,delta)': 'UiEvents.draw(item.widget,ctx,mouseX,mouseY)',
+            'widget.extractRenderState(ctx,mouseX,mouseY,delta)': 'UiEvents.draw(widget,ctx,mouseX,mouseY)'
+        ])
+        adapt('CommandOperation', [
+            'client.getConnection().getCommands().getRoot()': 'ClientApi.commandRoot(client.getConnection())'
+        ])
+        adapt('ProjectionController', [
+            'client.getConnection().getCommands().getRoot()': 'ClientApi.commandRoot(client.getConnection())'
+        ])
+        adapt('ToolWorldOperations', [
+            'connection.getCommands().getRoot()': 'ClientApi.commandRoot(connection)'
+        ])
+        adapt('ProjectionRenderer1201', [
+            'ignored->out,state,state.getFluidState()': 'ClientApi.fluids(out),state,state.getFluidState()',
+            'ignored->fluidVertices,state,state.getFluidState()': 'ClientApi.fluids(fluidVertices),state,state.getFluidState()'
+        ])
+        adapt('ProjectionWorld', [
+            'base.dimensionTypeRegistration(),true,false,0,0': 'base.dimensionTypeRegistration(),true,0',
+            'getUncachedNoiseBiome(': 'getUncachedBiome(',
+            '@Override public String gatherChunkSourceStats()': 'public String gatherChunkSourceStats()'
+        ])
+        adapt('SchematicEditor', [
+            'before.getFluidState().getType().isSame(after.getFluidState().getType())': 'before.getFluidState().getType()==after.getFluidState().getType()'
+        ])
+        adapt('BetterLitematicaClient', [
+            '"hud"),(context,delta)->{': '"hud"),context->{'
+        ])
+        adapt('ModeWheelScreen', [
+            'field.extractRenderState(ctx,x,y,delta)': 'UiEvents.draw(field,ctx,x,y)',
+            'control.extractRenderState(ctx,x,y,delta)': 'UiEvents.draw(control,ctx,x,y)'
+        ])
+        adapt('BlueprintPreviewPanel', [
+            'name.extractRenderState(context,mouseX,mouseY,delta)': 'UiEvents.draw(name,context,mouseX,mouseY)'
+        ])
+    }
+}

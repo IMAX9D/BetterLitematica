@@ -228,6 +228,28 @@ def legacy(t, s):
     return re.sub(r"import net\.fabricmc\.fabric\..+?;\n", "", s)
 
 
+def terrain(t, name, body):
+    """Adapt the Forge task and dispatcher constructors for each supported line."""
+    if name in ("fabric/mixin/TerrainDataPublishMixin", "fabric/mixin/TerrainSortUploadMixin") and t.major <= 50:
+        # Through 1.20.6 Forge adds a ChunkPos overload to both task types.
+        # The overload may be invoked directly or via the vanilla constructor.
+        site = '@Inject(method="<init>",at=@At("RETURN"))'
+        capture = "betterlitematica$stamp=((TerrainSectionOwner)"
+        if body.count(site) != 1 or body.count(capture) != 1:
+            raise ValueError(f"{t.game}: unexpected task constructor in {name}")
+        return body.replace(site, '@Inject(method="<init>*",at=@At("RETURN"),require=2)').replace(
+            capture, "if(betterlitematica$stamp==null)" + capture
+        )
+    if name == "fabric/mixin/TerrainUploadQueueMixin" and t.major <= 48:
+        # Only the full constructor creates queues. Match by invocation rather
+        # than the vanilla constructor signature, which is just a delegate.
+        site = 'method="<init>",at=@At(value="INVOKE",'
+        if body.count(site) != 2:
+            raise ValueError(f"{t.game}: unexpected worker or builder count hook in {name}")
+        return body.replace(site, 'method="<init>*",at=@At(value="INVOKE",')
+    return body
+
+
 def generate(t):
     import callbacks
     import world
@@ -264,6 +286,8 @@ def generate(t):
             continue
         s = read(file)
         if not original:
+            if name.startswith("fabric/mixin/Terrain"):
+                s = terrain(t, name, s)
             if name == "fabric/BetterLitematicaClient":
                 s = callbacks.client(t, s)
             if name == "fabric/BugReports":
@@ -330,6 +354,7 @@ public final class ForgeShaders {
             )
         emit(name, common(t, s))
     if original:
+        injects.append("ForgeClientCloseMixin")
         for p in native.rglob("*.java"):
             emit(p.relative_to(native).with_suffix("").as_posix(), read(p))
     else:
@@ -370,10 +395,6 @@ public final class ForgeShaders {
     limits = "dev/betterlitematica/io/SchematicReadLimits.java"
     put(t.output / limits, common(t, read(root / "blueprint-io/src/main/java" / limits)))
     mix = json.loads(read(t.resources / "betterlitematica.mixins.json"))
-    # Forge rewrites chunk workers, buffer allocation and publish sites. Use
-    # vanilla terrain until a target has a verified native terrain adapter.
-    if not original:
-        mix["client"] = [m for m in mix["client"] if not m.startswith("Terrain")]
     mix["client"].extend(injects)
     mix["minVersion"] = "0.8.5"
     put(t.work / "betterlitematica.mixins.json", json.dumps(mix, indent=2))

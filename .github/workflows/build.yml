@@ -21,6 +21,8 @@ jobs:
           PY
   build:
     needs: targets
+    env:
+      MINECRAFT_TARGET: ${{ matrix.minecraft }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -33,7 +35,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Build installable mod
-        env:
-          MINECRAFT_TARGET: ${{ matrix.minecraft }}
-        run: bash scripts/build.sh ":fabric-$MINECRAFT_TARGET:build"
+      - name: Build Fabric and stage shared sources
+        run: |
+          bash scripts/build.sh "-PbuildRoot=$RUNNER_TEMP/bl/build" -I forge-matrix/stage.gradle \
+            ":fabric-$MINECRAFT_TARGET:build" stageMatrix
+      - name: Build and verify native Forge where available
+        run: |
+          python3 -B - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, "forge-matrix")
+          import matrix
+          game = os.environ["MINECRAFT_TARGET"]
+          if game in matrix.pins:
+              matrix.build_all(Path(os.environ["RUNNER_TEMP"]) / "bl", versions=[game])
+          else:
+              print(f"No Forge release for Minecraft {game}")
+          PY

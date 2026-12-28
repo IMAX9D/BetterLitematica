@@ -21,6 +21,22 @@ import static net.minecraft.server.command.CommandManager.*;
 @Mod.EventBusSubscriber(modid="betterlitematica",value=Dist.CLIENT,bus=Mod.EventBusSubscriber.Bus.MOD)
 public final class BetterLitematicaClient {
     private static volatile ProjectionController activeController;
+    private static ProjectionController stoppingController;
+
+    // Forge can announce shutdown in the middle of a tick. Oculus may still
+    // sample the last HUD texture in the level pass that follows that tick.
+    public static void closeClient(){
+        var controller=stoppingController!=null?stoppingController:activeController;
+        if(controller==null)return;
+        activeController=stoppingController=null;
+        interactions=null;
+        try{controller.close();}
+        finally{
+            try{IndependentUi.INSTANCE.close();}
+            finally{EntityOverlayMask.close();}
+        }
+    }
+
     private static ModeWheelInput modeWheelInput;
     private static StatusHud statusHud;
     public static boolean constructionOwnsInput(){var c=activeController;return c!=null&&(c.printer().running()||c.bedrock().enabled()||NativeMiner.acting()||AccuratePlacement.activeAction());}
@@ -135,8 +151,8 @@ public final class BetterLitematicaClient {
         bus.addListener((GameShuttingDownEvent event)->{
             // Forge can fire during a tick, before the final END and logout callbacks.
             if(activeController==null)return;
-            activeController=null;interactions=null;
-            modeWheelInput.clear();controller.close();ui.close();EntityOverlayMask.close();
+            stoppingController=activeController;activeController=null;interactions=null;
+            modeWheelInput.clear();menuOpen.clear();
         });
         bus.addListener((RenderLevelStageEvent event)->{
             if(activeController==null || client.world==null || ProjectionShaderPass.shadowPass())return;

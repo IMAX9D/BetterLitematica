@@ -8,8 +8,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = '9.6.0'
-$ExpectedSha256 = 'bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01'
+$Version = '9.8.0'
+$ExpectedSha256 = 'bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c'
 $Tools = Join-Path $Root '.tools'
 $Gradle = Join-Path $Tools "gradle-$Version\bin\gradle.bat"
 $Java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' } else { 'java' }

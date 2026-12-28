@@ -121,7 +121,11 @@ tasks.register('forgeJar',Jar) {
     from(rootProject.file('fabric-1.20.1/src/main/resources')) { include 'assets/**' }
     from(rootProject.file('fabric-common/src/main/resources/betterlitematica.placement.mixins.json'))
     from(mixins) {
-        filter { String line -> line.contains('"required": true') ? line + '\n  "minVersion": "0.8.5",' : line }
+        filter { String line ->
+            if (line.contains('"required": true')) return line + '\n  "minVersion": "0.8.5",'
+            if (line.contains('"client": [')) return line + '\n    "ForgeClientCloseMixin",'
+            line
+        }
     }
     from(extras) { into 'META-INF/jarjar'; rename { 'mixinextras-forge-0.5.0.jar' } }
     doFirst {

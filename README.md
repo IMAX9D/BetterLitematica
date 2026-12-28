@@ -4,8 +4,10 @@ Minecraft 的投影、校验和施工工具。提供 Fabric 和原生 Forge 两�
 
 [Forge 版本与安装](docs/Forge.md) · [下载已发布版本](https://github.com/IMAX9D/BetterLitematica/releases) · [施工计划操作指南](docs/施工计划.md) · [版本清单](targets.json) · [源码与构建](docs/PROJECT_MAP.md)
 
-> **0.5.1 · 整图合作打印**
-> 两个人可以从同一面墙开始打印。加载并对齐同一份投影，打开 **施工计划 → 多人分工 → 合作打印**，看到队友名字后各自按 **Caps Lock**。支持 [31 个 Fabric 版本](targets.json) 和 [29 个 Forge 版本](forge-matrix/targets.json)。
+> **0.5.2 · Forge 全版本区块优化**
+> 新增 Minecraft 26.4 和 26.4.1。全部 31 个 Forge 版本已接入区块构建与上传优化，修复了部分版本进世界或重载区块时的崩溃。与 Embeddium、Rubidium 或 Oculus 一起使用时，自动让出区块渲染。详见[渲染兼容说明](docs/Forge.md#区块渲染与兼容性)。
+>
+> 两个人可以从同一面墙开始打印。加载并对齐同一份投影，打开 **施工计划 → 多人分工 → 合作打印**，看到队友名字后各自按 **Caps Lock**。支持 [33 个 Fabric 版本](targets.json) 和 [31 个 Forge 版本](forge-matrix/targets.json)。
 
 ![生存模式施工导航，菱形指向待建方块，青绿色双箭头指向推荐站位](docs/images/guide.png)
 
@@ -35,7 +37,7 @@ Minecraft 的投影、校验和施工工具。提供 Fabric 和原生 Forge 两�
 
 **联机打印**　每台打印机提交附近的待建方块，服务器把重叠目标优先交给有料的队友。暂停或离开后，其他人可接手未完成的目标。加入合作不会自动开始打印或拆除。详见[打印与落点校验](docs/施工计划.md#联机打印与落点校验)。
 
-**安装协作组件**　局域网房主使用客户端包即可。独立 Fabric 服务器安装对应游戏版本的 `betterlitematica-crew-server-<游戏版本>-0.5.1.jar` 和 Fabric API。Forge 客户端与服务器共用同一个 Forge 包。普通服务器仍可通过「手动分区」和分工码协作。详见[多人施工](docs/施工计划.md#多人施工)。
+**安装协作组件**　局域网房主使用客户端包即可。独立 Fabric 服务器安装对应游戏版本的 `betterlitematica-crew-server-<游戏版本>-0.5.2.jar` 和 Fabric API。Forge 客户端与服务器共用同一个 Forge 包。普通服务器仍可通过「手动分区」和分工码协作。详见[多人施工](docs/施工计划.md#多人施工)。
 
 ## 默认快捷键
 

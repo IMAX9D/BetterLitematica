@@ -1,0 +1,1 @@
+apply from: rootProject.file('versions/26.4/build.gradle')

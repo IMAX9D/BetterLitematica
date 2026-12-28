@@ -268,6 +268,22 @@ def official_at(t):
     put(t.at, "\n".join(rules) + "\n")
 
 
+def check_terrain(t, meta):
+    # The version overlay selects a complete, mutually dependent set of hooks.
+    # Check the packaged config against the source files, not just its own entries.
+    sources = t.sources / package / "fabric/mixin"
+    expected = sorted(p.stem for p in sources.glob("Terrain*.java"))
+    actual = sorted(n for n in meta["client"] if n.startswith("Terrain"))
+    if not expected or actual != expected:
+        raise ValueError(f"{t.game}: expected terrain hooks {expected}, packaged {actual}")
+    if (
+        meta.get("plugin") != "dev.betterlitematica.fabric.OptionalMixins"
+        or not meta.get("required")
+        or meta.get("injectors", {}).get("defaultRequire") != 1
+    ):
+        raise ValueError(f"{t.game}: missing terrain compatibility filter or strict injection checks")
+
+
 def pack(t, extra):
     import io
 
@@ -318,17 +334,21 @@ def pack(t, extra):
         if len(mixins) > 1:
             placement = json.loads(read(t.resources / place))
             placement["minVersion"] = "0.8.5"
+            placement["compatibilityLevel"] = mix["compatibilityLevel"]
             write(place, json.dumps(placement, indent=2))
-        with zipfile.ZipFile(gradle / "fabric-loom" / v / "minecraft-client.jar") as mc:
-            formats = json.loads(mc.read("version.json"))["pack_version"]
+        # Forge reads the same metadata as a resource pack and a data pack.
+        # Its hidden client pack supplies the client format. Use the loader's
+        # own format declarations, including the older split Forge keys.
+        with zipfile.ZipFile(t.work / "universal.jar") as forge:
+            spec = json.loads(forge.read("pack.mcmeta"))["pack"]
         pack = {"description": "BetterLitematica"}
-        if "resource_major" in formats:
-            bounds = [formats["resource_major"], formats["resource_minor"]]
-            pack.update(min_format=bounds, max_format=bounds)
-            if bounds[0] <= 81:
-                pack.update(pack_format=bounds[0], supported_formats=[bounds[0], bounds[0]])
+        if "min_format" in spec:
+            pack.update(min_format=spec["min_format"], max_format=spec["max_format"])
         else:
-            pack.update(pack_format=formats["resource"])
+            pack["pack_format"] = spec["pack_format"]
+            for key in ("forge:resource_pack_format", "forge:data_pack_format", "forge:server_data_pack_format"):
+                if key in spec:
+                    pack[key] = spec[key]
         write("pack.mcmeta", json.dumps({"pack": pack}))
         for p in sorted((t.resources / "assets").rglob("*")):
             if p.is_file():
@@ -388,6 +408,8 @@ def pack(t, extra):
             raise ValueError("Bad archive " + str(target))
         for config in mixins:
             meta = json.loads(z.read(config))
+            if config == mixins[0]:
+                check_terrain(t, meta)
             for n in meta.get("mixins", []) + meta.get("client", []):
                 z.getinfo((meta["package"] + "." + n).replace(".", "/") + ".class")
     return target
@@ -410,10 +432,13 @@ def verify(t, jar):
     java(t.work, args, "verify")
 
 
-def build_all(base, extra=None):
+def build_all(base, extra=None, *, versions=None):
     """Use a single, disposable dependency tree. No local game installation is modified."""
     import adapters
 
+    selected = tuple(pins if versions is None else dict.fromkeys(versions))
+    if not selected or not set(selected).issubset(pins):
+        raise ValueError(f"Unknown or empty Forge selection: {selected}")
     if not extra:
         location = "io/github/llamalad7/mixinextras-forge/0.5.0/mixinextras-forge-0.5.0.jar"
         extra = next(
@@ -432,7 +457,7 @@ def build_all(base, extra=None):
     classpath = tools(base)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         all_files = {}
-        for entries in pool.map(lambda v: install_files(base, v), pins):
+        for entries in pool.map(lambda v: install_files(base, v), selected):
             all_files.update(entries)
 
         def fetch(item):
@@ -454,4 +479,4 @@ def build_all(base, extra=None):
         return v, jar
 
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        return dict(pool.map(build, pins))
+        return dict(pool.map(build, selected))

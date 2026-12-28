@@ -4,8 +4,8 @@
 # Install the matching JAR from fabric-1.20.1/build/libs or versions/<game>/build/libs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION=9.6.0
-EXPECTED=bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01
+VERSION=9.8.0
+EXPECTED=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c
 TOOLS="$ROOT/.tools"
 GRADLE="$TOOLS/gradle-$VERSION/bin/gradle"
 JAVA_BIN="${JAVA_HOME:+$JAVA_HOME/bin/}java"

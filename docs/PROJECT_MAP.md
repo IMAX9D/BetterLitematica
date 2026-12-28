@@ -21,13 +21,15 @@
 ./scripts/build.ps1 :fabric-1.20.1:constructionTest
 ```
 
+26.4 的渲染管线、纹理和输入适配放在 `versions/26.4/`。该目录的 `build.gradle` 在合并版本源码后替换有变化的 API 调用，找不到原调用会中止构建。26.4.1 复用同一套适配。
+
 Forge 构建、依赖和成品验证见 [Forge 全版本](Forge.md#从源码构建)。下述批量构建只覆盖 Fabric。
 
 Fabric 1.20.1 客户端产物位于 `fabric-1.20.1/build/libs/`，协作组件位于 `fabric-1.20.1/build/server/`。其他版本可将任务中的版本号替换为 [targets.json](../targets.json) 中的目标，产物在各自模块的 `build/libs/`。全版本构建命令为 `./scripts/build.ps1 -AllVersions` 或 `bash scripts/build.sh --all`。
 
 ### 只保留一个全版本包
 
-使用 Python 3.9+ 和 JDK 25，默认只打包 Fabric。使用 `--forge-all` 可打包全部 29 个 Forge 目标。
+使用 Python 3.9+ 和 JDK 25，默认只打包 Fabric。使用 `--forge-all` 可打包全部 31 个 Forge 目标。
 
 ```powershell
 python scripts/bundle.py --forge-all
@@ -51,6 +53,8 @@ Yarn 和官方映射分别使用两个基础目录。`fabric-common/` 提供共�
 
 ## 回归检查
 
-`versions/1.20.1/src/test/java/` 下的检查由 `constructionTest` 在独立 JVM 中运行。1.20.1 的 `check` 和 `build` 已依赖此任务，现有 CI 矩阵构建 1.20.1 时会一并执行。无需额外测试框架或显示设备。
+GitHub Actions 按 `targets.json` 分配游戏版本。各任务先构建 Fabric，使用 `forge-matrix/stage.gradle` 提供目标源码和类路径。列入 `forge-matrix/targets.json` 的版本还会在同一临时目录构建 Forge，并核对成品中的区块优化清单、混入与游戏成员引用。进入世界、多人打印和实际渲染需要在客户端另测。
+
+`versions/1.20.1/src/test/java/` 下的检查由 `constructionTest` 在独立 JVM 中运行。1.20.1 的 `check` 和 `build` 已依赖此任务，CI 构建 1.20.1 时会一并执行。无需额外测试框架或显示设备。
 
 覆盖旋转镜像、负坐标、分区边界、分工码拒绝不匹配的摆放、重叠与稀疏区域、材料扣减、堆叠、队列和冷却、校验记录查找、联机占用冲突与超时。真实游戏验证还应检查两种主题、分层切换、区块加载、施工反馈以及两个玩家同时打印、缺料和退出后的接手行为。
